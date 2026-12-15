@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mental Max</title>
+<meta name="claude:search" content="Mental Max is a gentle brain training web app with four short games: Tile Echo (memory), Ink or Word (focus, a Stroop test), Trick of the Eye (optical illusions) and What's Next (logic sequences). Players pick a profile, play, and track best scores, stars and a day streak. It has slowly moving op-art colour backgrounds with a motion switch.">
+<meta name="theme-color" content="#a9b3ff">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+
+<header id="top">
+  <a class="brand" href="#games" aria-label="Mental Max, all games"><img src="assets/logo.webp" alt="" width="1100" height="441"></a>
+  <nav id="nav" aria-label="Main">
+    <a href="#games">Games</a>
+    <a href="#scores">Scores</a>
+    <a href="#player">Profile</a>
+  </nav>
+  <button id="motion" class="switch" type="button" role="switch" aria-checked="true"><span class="track"><i></i></span><span>Motion</span></button>
+</header>
+
+<main id="app" tabindex="-1"></main>
+
+<dialog id="confirm" aria-labelledby="cTitle">
+  <h2 id="cTitle"></h2>
+  <p id="cText"></p>
+  <div class="row">
+    <button class="btn" id="cNo" type="button">Keep player</button>
+    <button class="btn danger" id="cYes" type="button">Delete player</button>
+  </div>
+</dialog>
+
+<noscript><p style="padding:40px">Mental Max needs JavaScript turned on to run.</p></noscript>
+<script src="app.js"></script>
+</body>
+</html>
