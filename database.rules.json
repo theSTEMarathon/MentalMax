@@ -1,0 +1,83 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        // Only members can read anything in a room
+        ".read": "auth != null && data.child('state/members').child(auth.uid).exists()",
+        // Create: you must be the host and a member. A code can be reused a day after its room was made.
+        // Delete: host only.
+        ".write": "auth != null && ((newData.exists() && (!data.exists() || data.child('state/meta/createdAt').val() < now - 86400000) && newData.child('state/meta/host').val() === auth.uid && newData.child('state/members').child(auth.uid).exists() && newData.child('state/meta/createdAt').val() === now && !newData.child('chat').exists()) || (!newData.exists() && data.child('state/meta/host').val() === auth.uid))",
+        ".validate": "$code.matches(/^[A-HJ-NP-Z2-9]{6}$/)",
+        "state": {
+          "meta": {
+            "host": {
+              // The host can hand over. If the host is gone or offline, a member can take over for themselves.
+              ".write": "auth != null && root.child('rooms').child($code).child('state/members').child(auth.uid).exists() && (data.val() === auth.uid || (newData.val() === auth.uid && root.child('rooms').child($code).child('state/members').child(data.val()).child('online').val() !== true))",
+              ".validate": "newData.isString() && newData.parent().parent().child('members').child(newData.val()).exists()"
+            },
+            "createdAt": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          },
+          "members": {
+            "$uid": {
+              // People add, change and remove only themselves, and only in a room that exists
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('state/meta').exists()",
+              ".validate": "newData.hasChildren(['name', 'badge', 'joinedAt', 'online'])",
+              "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+              "badge": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5" },
+              "joinedAt": { ".validate": "newData.val() === data.val() || newData.val() === now" },
+              "online": { ".validate": "newData.isBoolean()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "round": {
+            ".write": "auth != null && root.child('rooms').child($code).child('state/meta/host').val() === auth.uid",
+            ".validate": "newData.hasChildren(['n', 'game', 'seed', 'startAt', 'status'])",
+            "n": { ".validate": "newData.isNumber()" },
+            "game": { ".validate": "newData.isString() && newData.val().matches(/^[a-z]{2,12}$/)" },
+            "seed": { ".validate": "newData.isNumber()" },
+            "startAt": { ".validate": "newData.isNumber()" },
+            "status": { ".validate": "newData.val() === 'playing' || newData.val() === 'done'" },
+            "$other": { ".validate": false }
+          },
+          "timer": {
+            ".write": "auth != null && root.child('rooms').child($code).child('state/meta/host').val() === auth.uid",
+            ".validate": "newData.hasChildren(['length', 'left', 'endsAt', 'state'])",
+            "length": { ".validate": "newData.isNumber() && newData.val() >= 60000 && newData.val() <= 3600000" },
+            "left": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3600000" },
+            "endsAt": { ".validate": "newData.isNumber()" },
+            "state": { ".validate": "newData.isString() && newData.val().matches(/^(idle|running|paused|over)$/)" },
+            "$other": { ".validate": false }
+          },
+          "progress": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('state/members').child(auth.uid).exists()",
+              ".validate": "newData.hasChildren(['n', 'score', 'step', 'done'])",
+              "n": { ".validate": "newData.isNumber()" },
+              "score": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000" },
+              "step": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+              "done": { ".validate": "newData.isBoolean()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        },
+        "chat": {
+          "$message": {
+            // Members can add messages under their own name. Nobody can edit or delete one.
+            ".write": "auth != null && !data.exists() && newData.exists() && root.child('rooms').child($code).child('state/members').child(auth.uid).exists()",
+            ".validate": "newData.hasChildren(['uid', 'name', 'text', 'at'])",
+            "uid": { ".validate": "newData.val() === auth.uid" },
+            "name": { ".validate": "newData.val() === root.child('rooms').child($code).child('state/members').child(auth.uid).child('name').val()" },
+            "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300" },
+            "at": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

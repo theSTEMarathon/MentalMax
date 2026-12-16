@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mental Max</title>
-<meta name="claude:search" content="Mental Max is a gentle brain training web app with four short games: Tile Echo (memory), Ink or Word (focus, a Stroop test), Trick of the Eye (optical illusions) and What's Next (logic sequences). Players pick a profile, play, and track best scores, stars and a day streak. It has slowly moving op-art colour backgrounds with a motion switch.">
+<meta name="claude:search" content="Mental Max is a gentle brain training web app with four short games: Tile Echo (memory), Ink or Word (focus, a Stroop test), Trick of the Eye (optical illusions) and What's Next (logic sequences). Players pick a profile, play, and track best scores, stars and a day streak. It has slowly moving op-art colour backgrounds with a motion switch. Bottom buttons open sign in, multiplayer rooms, a countdown timer and live chat, which run on the owner's own Firebase project.">
 <meta name="theme-color" content="#a9b3ff">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -23,6 +23,31 @@
 
 <main id="app" tabindex="-1"></main>
 
+<!-- The four feature buttons and the panels they open -->
+<div id="dock" role="group" aria-label="Play together">
+  <button type="button" data-panel="auth" aria-expanded="false" aria-controls="p-auth"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.5"/><path d="M3.5 21c.8-5 4-7 8.5-7s7.700 2 8.500 7"/></svg><span class="lbl">Sign in</span></button>
+  <button type="button" data-panel="room" aria-expanded="false" aria-controls="p-room"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3.500"/><circle cx="17" cy="9" r="3"/><path d="M1.500 20c.5-4 3-6 6.500-6s6 2 6.500 6M16 14.500c3.500-.5 6 1.500 6.500 5"/></svg><span class="lbl">Multiplayer</span></button>
+  <button type="button" data-panel="timer" aria-expanded="false" aria-controls="p-timer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.500" r="8"/><path d="M12 13.500V9M9 2.500h6M18.500 6l1.500-1.500"/></svg><span class="lbl">Timer</span></button>
+  <button type="button" data-panel="chat" aria-expanded="false" aria-controls="p-chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H11l-5 4v-4H3z"/><path d="M8 9h8M8 12.500h5"/></svg><span class="lbl">Live chat</span><b class="unread" hidden></b></button>
+</div>
+<section class="drawer" id="p-auth" role="dialog" aria-labelledby="h-auth" tabindex="-1" hidden>
+  <div class="dhead"><h2 id="h-auth">Sign in</h2><button type="button" class="close">Close</button></div>
+  <div class="dbody"></div>
+</section>
+<section class="drawer" id="p-room" role="dialog" aria-labelledby="h-room" tabindex="-1" hidden>
+  <div class="dhead"><h2 id="h-room">Multiplayer</h2><button type="button" class="close">Close</button></div>
+  <div class="dbody"></div>
+</section>
+<section class="drawer" id="p-timer" role="dialog" aria-labelledby="h-timer" tabindex="-1" hidden>
+  <div class="dhead"><h2 id="h-timer">Timer</h2><button type="button" class="close">Close</button></div>
+  <div class="dbody"></div>
+</section>
+<section class="drawer" id="p-chat" role="dialog" aria-labelledby="h-chat" tabindex="-1" hidden>
+  <div class="dhead"><h2 id="h-chat">Live chat</h2><button type="button" class="close">Close</button></div>
+  <div class="dbody"></div>
+</section>
+<p id="toast" role="status" hidden></p>
+
 <dialog id="confirm" aria-labelledby="cTitle">
   <h2 id="cTitle"></h2>
   <p id="cText"></p>
@@ -34,5 +59,7 @@
 
 <noscript><p style="padding:40px">Mental Max needs JavaScript turned on to run.</p></noscript>
 <script src="app.js"></script>
+<script src="firebase-config.js"></script>
+<script src="features.js"></script>
 </body>
 </html>

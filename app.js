@@ -1,5 +1,6 @@
 /* Mental Max. Plain JavaScript, no libraries.
-   Sections: helpers, storage, backgrounds, screens, game runner, the four games, start-up. */
+   Sections: helpers, storage, backgrounds, screens, game runner, the four games, start-up.
+   Sign-in, multiplayer, timer and chat live in features.js and use window.MentalMax (at the end). */
 {
 'use strict';
 
@@ -7,7 +8,9 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = $('#app'), root = document.documentElement;
-const rnd = n => Math.floor(Math.random() * n);
+let random = Math.random; // swapped for a seeded version in multiplayer, so everyone gets the same questions
+const seeded = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const rnd = n => Math.floor(random() * n);
 const pick = a => a[rnd(a.length)];
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -197,9 +200,20 @@ function login() {
   if ($('form')) $('form').onsubmit = e => {
     e.preventDefault();
     const name = checkName(); if (!name) return;
-    const p = { id: 'p' + Date.now().toString(36), name, badge: +$('[name=badge]:checked').value, plays: [], best: {}, count: {}, days: [], total: 0 };
-    db.players.push(p); adding = false; enter(p.id);
+    adding = false; enter(newPlayer(name, +$('[name=badge]:checked').value).id);
   };
+}
+function newPlayer(name, badge, uid) {
+  const p = { id: 'p' + Date.now().toString(36), name, badge, plays: [], best: {}, count: {}, days: [], total: 0 };
+  if (uid) p.uid = uid;
+  db.players.push(p);
+  return p;
+}
+// Signed-in people without a chosen player get one that matches their account
+function ensurePlayer(name, uid) {
+  if (me()) return;
+  db.current = (db.players.find(p => p.uid === uid) || newPlayer(name.slice(0, 20), rnd(6), uid)).id;
+  save();
 }
 function checkName(id) {
   const name = $('#name').value.trim(), same = db.players.some(p => p.id !== id && p.name.toLowerCase() === name.toLowerCase());
@@ -264,15 +278,53 @@ $('#cYes').onclick = () => { $('#confirm').close(); db.players = db.players.filt
 
 /* ---------- Game runner ---------- */
 let run = null; // the game in progress
-function stopRun() { if (run) { run.timers.forEach(clearTimeout); run.over = true; run = null; } }
+let match = null; // a multiplayer round waiting to open
+const hooks = { progress() {}, finished() {}, left() {}, openRoom() {} }; // filled in by features.js
+
+// A session owns its delayed steps, so a game can be paused, resumed or stopped cleanly
+function session(id, m) {
+  return {
+    id, match: m, score: 0, step: 0, jobs: new Set(), over: false, paused: false, pausedAt: 0, lost: 0, stage: $('#body'),
+    now() { return (this.paused ? this.pausedAt : performance.now()) - this.lost; },
+    arm(job) { job.from = performance.now(); job.t = setTimeout(() => { this.jobs.delete(job); if (!this.over) job.fn(); }, job.left); },
+    later(fn, ms) { const job = { fn, left: ms }; this.jobs.add(job); if (!this.paused) this.arm(job); },
+    pause(on) {
+      if (on === this.paused) return;
+      const t = performance.now();
+      if (on) { this.pausedAt = t; this.jobs.forEach(j => { clearTimeout(j.t); j.left = Math.max(0, j.left - (t - j.from)); }); } else this.lost += t - this.pausedAt;
+      this.paused = on;
+      if (!on) this.jobs.forEach(j => this.arm(j));
+    },
+    stop() { this.over = true; this.jobs.forEach(j => clearTimeout(j.t)); }
+  };
+}
+function stopRun(finished) {
+  if (!run) return;
+  const r = run; run = null; r.stop(); random = Math.random;
+  if (r.match && !finished) hooks.left(r);
+}
 
 function play(id) {
   const g = GAMES[id];
   app.innerHTML = `<section class="panel play" style="--c:${g.colour}">
     <div class="bar"><button class="quit" type="button">Back</button><h1 tabindex="-1">${g.name}</h1><div class="pts" aria-label="Score" hidden>0</div></div>
-    <div class="body" id="body"></div></section>`;
+    <div id="live" hidden></div><div class="body" id="body"></div></section>`;
   $('.quit').onclick = () => go('games');
-  intro(id);
+  if (match && match.game === id) { const m = match; match = null; countIn(id, m); } else intro(id);
+}
+// Multiplayer rounds open on a short countdown so everyone starts together
+function countIn(id, m) {
+  const g = GAMES[id];
+  run = session(id, m);
+  $('.quit').textContent = 'Quit';
+  $('#body').innerHTML = `<div class="stage intro"><h2>Round ${m.n} starts in</h2><div class="big" id="count"></div><ul>${g.rules.map(r => `<li>${r}</li>`).join('')}</ul></div>`;
+  const tick = () => {
+    const left = m.startsAt - performance.now();
+    if (left <= 0) { stopRun(true); start(id, m); return; }
+    $('#count').textContent = Math.ceil(left / 1000);
+    run.later(tick, 200);
+  };
+  tick();
 }
 function intro(id) {
   const g = GAMES[id];
@@ -283,36 +335,41 @@ function intro(id) {
   paintPosters();
   $('#start').onclick = () => start(id);
 }
-function start(id) {
-  stopRun();
+function start(id, m) {
+  stopRun(true);
+  if (m) random = seeded(m.seed);
   const g = GAMES[id];
   $('#body').innerHTML = `<div class="pips" aria-hidden="true">${'<i></i>'.repeat(g.rounds)}</div><div class="stage" id="stage"></div><div class="say" role="status"></div>`;
   $('.quit').textContent = 'Quit';
   const pts = $('.pts'); pts.hidden = false; pts.textContent = '0';
-  const session = run = {
-    id, score: 0, timers: [], over: false, stage: $('#stage'),
-    later(fn, ms) { this.timers.push(setTimeout(() => { if (!this.over) fn(); }, ms)); },
-    add(n) { this.score += n; pts.textContent = this.score; },
-    round(i) { $$('.pips i').forEach((p, j) => p.className = j < i ? 'on' : j === i ? 'now' : ''); },
+  const s = run = Object.assign(session(id, m), {
+    stage: $('#stage'),
+    add(n) { this.score += n; pts.textContent = this.score; if (m) hooks.progress(this); },
+    round(i) { this.step = i; if (m) { random = seeded(m.seed + (i + 1) * 7919); hooks.progress(this); } $$('.pips i').forEach((p, j) => p.className = j < i ? 'on' : j === i ? 'now' : ''); },
     say(text, kind = '') { const s = $('.say'); s.className = 'say ' + kind; s.textContent = text; },
     // Shows a Next button so the player sets the pace
     next(fn, last) { const b = document.createElement('button'); b.className = 'btn main'; b.type = 'button'; b.textContent = last ? 'See my score' : 'Next'; b.onclick = () => { b.remove(); fn(); }; $('#body').append(b); b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); },
-    end() { const s = this.score; stopRun(); result(id, s); }
-  };
-  g.play(session);
+    end(why) { stopRun(true); result(id, this.score, m, why); }
+  });
+  g.play(s);
 }
-function result(id, score) {
+function result(id, score, m, why) {
   const g = GAMES[id], stars = score >= g.stars[1] ? 3 : score >= g.stars[0] ? 2 : 1;
   const r = addPlay(id, score, stars), ids = Object.keys(GAMES), nextId = ids[(ids.indexOf(id) + 1) % ids.length];
   const line = r.before === undefined ? 'Your first score for this game.' : r.isBest ? `Up from ${r.before}.` : score === r.before ? 'Level with your best.' : `Your best is ${r.before}.`;
   $('.pts').hidden = true; $('.quit').textContent = 'Back';
   $('#body').innerHTML = `<div class="stage result">
+    ${why ? `<p class="tag">${esc(why)}</p>` : ''}
     <div class="stars" role="img" aria-label="${stars} of 3 stars">${[1, 2, 3].map(i => star(i <= stars)).join('')}</div>
     <div><div class="big">${score}</div><p>out of ${g.max} points. ${line}</p></div>
     ${r.isBest ? '<p class="tag">New best score</p>' : ''}
-    ${stars < 3 ? `<p>Score ${stars === 1 ? g.stars[0] : g.stars[1]} for ${stars + 1} stars.</p>` : ''}
-    <div class="row"><button class="btn main" type="button" id="again">Play again</button><a class="btn" href="#play-${nextId}">Next game: ${GAMES[nextId].name}</a><a class="btn" href="#scores">See scores</a></div></div>`;
-  $('#again').onclick = () => start(id);
+    ${m ? '<div id="board"></div>' : ''}
+    ${stars < 3 && !m ? `<p>Score ${stars === 1 ? g.stars[0] : g.stars[1]} for ${stars + 1} stars.</p>` : ''}
+    <div class="row">${m
+      ? '<button class="btn main" type="button" id="again">Open the room</button><a class="btn" href="#scores">See scores</a>'
+      : `<button class="btn main" type="button" id="again">Play again</button><a class="btn" href="#play-${nextId}">Next game: ${GAMES[nextId].name}</a><a class="btn" href="#scores">See scores</a>`}</div></div>`;
+  $('#again').onclick = () => m ? hooks.openRoom() : start(id);
+  if (m) hooks.finished(m, score);
   $('#again').focus({ preventScroll: true });
 }
 // Answer buttons shared by three of the games. Number keys 1 to 4 press them.
@@ -323,7 +380,7 @@ function options(html, cols, onPick, pic) {
   return d;
 }
 addEventListener('keydown', e => {
-  if (!run || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!run || run.paused || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select, .drawer, dialog')) return;
   const b = $$('.opt', run.stage)[+e.key - 1];
   if (b && !b.disabled) { e.preventDefault(); b.click(); }
 });
@@ -371,7 +428,7 @@ function playInk(g) {
   let ans = 0, shownAt = 0, open = false;
   const opts = options(INKS.map(c => c[0]), 2, (i, b, all) => {
     if (!open) return; open = false;
-    const ms = performance.now() - shownAt, right = i === ans;
+    const ms = g.now() - shownAt, right = i === ans;
     all[ans].classList.add('right'); if (!right) b.classList.add('wrong');
     if (right) { const fast = ms < 1500; g.add(fast ? 15 : 10); g.say(fast ? 'Right, and quick. 15 points.' : 'Right. 10 points.', 'good'); }
     else g.say(rules[round] === 'ink' ? `The ink was ${INKS[ans][0].toLowerCase()}.` : `The word said ${INKS[ans][0].toLowerCase()}.`, 'bad');
@@ -387,10 +444,10 @@ function playInk(g) {
     ruleEl.innerHTML = rule === 'ink' ? '<b>Ink</b> Tap the colour you see' : '<b>Word</b> Tap the word you read';
     g.say(switched ? `The rule changed. Now go by the ${rule}.` : '');
     const show = () => {
-      let w, c; do { w = rnd(4); c = rnd(4); } while ((w === c && Math.random() < .85) || `${w}${c}` === prev);
+      let w, c; do { w = rnd(4); c = rnd(4); } while ((w === c && random() < .85) || `${w}${c}` === prev);
       prev = `${w}${c}`; ans = rule === 'ink' ? c : w;
       wordEl.textContent = INKS[w][0]; wordEl.style.color = INKS[c][1];
-      shownAt = performance.now(); open = true;
+      shownAt = g.now(); open = true;
     };
     if (switched || !round) { wordEl.textContent = ''; g.later(show, round ? 1600 : 800); } else show();
   };
@@ -405,7 +462,7 @@ const ctx = s => `<g class="ctx">${s}</g>`, hid = s => `<g class="guide">${s}</g
 // Builds an "A, B or the same?" question. Half of them really are the same.
 function compare(q, adj, tip, size, draw, names = ['A', 'B']) {
   const r = pick([0, 0, 1, 2]), a = r === 1 ? size * 1.16 : size, b = r === 2 ? size * 1.16 : size;
-  return { q, opts: [...names, 'Same'], ans: r ? r - 1 : 2, svg: draw(a, b, Math.random() < .5), why: (r ? `${names[r - 1]} really is ${adj}. ` : `They are the same. `) + tip };
+  return { q, opts: [...names, 'Same'], ans: r ? r - 1 : 2, svg: draw(a, b, random() < .5), why: (r ? `${names[r - 1]} really is ${adj}. ` : `They are the same. `) + tip };
 }
 const ILLUSIONS = [
   () => compare('Which line is longer?', 'longer', 'The fins pull your eye past the ends of a line, or hold it back.', 165, (a, b, f) => {
@@ -422,7 +479,7 @@ const ILLUSIONS = [
     return ctx(line(185, 20, 60, 235) + line(215, 20, 340, 235) + [36, 52, 98, 124, 154, 216].map(y => line(200 - half(y) - 8, y, 200 + half(y) + 8, y, 'stroke-opacity=".35"')).join('')) + bar(75, a) + bar(185, b) + label(30, 83, 'A') + label(30, 193, 'B') + hid(guide(200 - a / 2, 50, 200 - a / 2, 215) + guide(200 + a / 2, 50, 200 + a / 2, 215));
   }),
   () => {
-    const r = pick([0, 0, 1, 2]), L = [r === 1 ? 64 : 56, r === 2 ? 64 : 56], f = Math.random() < .5, col = l => `hsl(243 28% ${l}%)`;
+    const r = pick([0, 0, 1, 2]), L = [r === 1 ? 64 : 56, r === 2 ? 64 : 56], f = random() < .5, col = l => `hsl(243 28% ${l}%)`;
     return {
       q: 'Which small square is lighter?', opts: ['A', 'B', 'Same'], ans: r ? r - 1 : 2,
       why: (r ? `${'AB'[r - 1]} really is lighter. ` : 'They are the same. ') + 'A dark surround makes a colour look lighter than it is.',
@@ -436,7 +493,7 @@ const ILLUSIONS = [
     return [x0, x1, x2].map(x => line(x, 60, x, 150)).join('') + ctx(times(9, i => line(s + w * (i + 1) / 10, 72, s + w * (i + 1) / 10, 138, 'stroke-opacity=".6"')).join('')) + label((x0 + x1) / 2, 228, 'A') + label((x1 + x2) / 2, 228, 'B') + hid([[x0, 172], [x1, 188]].map(([x, y]) => `<path d="M${x} ${y}h${a}" stroke="#d6336c" stroke-width="5"/>`).join(''));
   }),
   () => {
-    const tilt = Math.random() < .5 ? 0 : pick([-3.5, 3.5]), odd = 1 + rnd(2);
+    const tilt = random() < .5 ? 0 : pick([-3.5, 3.5]), odd = 1 + rnd(2);
     const rows = times(4, i => { const y = 45 + i * 50, g = `transform="rotate(${i === odd ? tilt : 0} 200 ${y})"`; return `<g ${g}>${line(30, y, 370, y)}${ctx(times(16, k => { const x = 45 + k * 20.6, s = i % 2 ? 13 : -13; return line(x - s, y - 15, x + s, y + 15, 'stroke-width="3"').replace('stroke-width="5"', ''); }).join(''))}</g>`; }).join('');
     return { q: 'Are the four long lines parallel?', opts: ['Parallel', 'One is tilted'], ans: tilt ? 1 : 0, svg: rows, why: tilt ? `Line ${odd + 1} from the top really is tilted.` : 'All four are parallel. The short slanted strokes make them seem to lean.' };
   },
@@ -489,9 +546,9 @@ const PATTERNS = [
   () => { const s = pick([90, -90]), a = rnd(4) * 90, f = i => ({ k: 'wedge', rot: mod(a + i * s, 360) }); return { seq: times(4, f), ans: f(4), wrong: [5, 6, 7].map(f), why: `It makes a quarter turn ${s > 0 ? 'clockwise' : 'anticlockwise'} each step.` }; },
   () => { const s = pick([1, 2]), a = 1 + rnd(2), f = n => ({ k: 'dots', n }), n = a + s * 4; return { seq: times(4, i => f(a + s * i)), ans: f(n), wrong: [n - 1, n + 1, n + 2].map(f), why: `Add ${plural(s, 'dot')} each step.` }; },
   () => { const s = pick([1, 2, -1, -2, 3]), a = rnd(8), f = i => ({ k: 'grid', pos: mod(a + i * s, 8) }), p = mod(a + 4 * s, 8); return { seq: times(4, f), ans: f(4), wrong: [1, -1, 2].map(d => ({ k: 'grid', pos: mod(p + d, 8) })), why: `The square moves ${plural(Math.abs(s), 'place')} ${s > 0 ? 'clockwise' : 'anticlockwise'} around the edge.` }; },
-  () => { const up = Math.random() < .5, a = up ? 3 : 8, s = up ? 1 : -1, fl = rnd(2), f = i => ({ k: 'poly', n: a + s * i, fill: (i + fl) % 2 }), r = f(4); return { seq: times(4, f), ans: r, wrong: [{ ...r, fill: 1 - r.fill }, { ...r, n: r.n + s }, { ...r, n: r.n - s }], why: `One ${up ? 'more' : 'fewer'} side each step, switching between solid and open.` }; },
+  () => { const up = random() < .5, a = up ? 3 : 8, s = up ? 1 : -1, fl = rnd(2), f = i => ({ k: 'poly', n: a + s * i, fill: (i + fl) % 2 }), r = f(4); return { seq: times(4, f), ans: r, wrong: [{ ...r, fill: 1 - r.fill }, { ...r, n: r.n + s }, { ...r, n: r.n - s }], why: `One ${up ? 'more' : 'fewer'} side each step, switching between solid and open.` }; },
   () => { const o = shuffle([0, 1, 2]), fl = rnd(2), f = i => ({ k: 'shape', n: o[i % 3], fill: (i + fl) % 2 }), r = f(4); return { seq: times(4, f), ans: r, wrong: [{ ...r, fill: 1 - r.fill }, { ...r, n: o[2] }, { ...r, n: o[0] }], why: 'Three shapes repeat in order, while solid and open take turns.' }; },
-  () => { const s = 3 + rnd(6), up = Math.random() < .6, a = up ? 2 + rnd(9) : 50 + rnd(30); return asNum(numbers(times(5, i => a + (up ? s : -s) * i), `${up ? 'Add' : 'Take away'} ${s} each step.`)); },
+  () => { const s = 3 + rnd(6), up = random() < .6, a = up ? 2 + rnd(9) : 50 + rnd(30); return asNum(numbers(times(5, i => a + (up ? s : -s) * i), `${up ? 'Add' : 'Take away'} ${s} each step.`)); },
   () => { const s = pick([45, 135, -45]), a = rnd(8) * 45, fl = rnd(2), f = i => ({ k: 'wedge', rot: mod(a + i * s, 360), fill: (i + fl) % 2 }), r = f(4); return { seq: times(4, f), ans: r, wrong: [{ ...r, fill: 1 - r.fill }, { ...r, rot: mod(r.rot + 45, 360) }, { ...r, rot: mod(r.rot - 90, 360) }], why: `It turns ${s === 135 ? 'three eighths' : 'an eighth'} of a circle ${s > 0 ? 'clockwise' : 'anticlockwise'}, and the colour alternates.` }; },
   () => asNum(pick([
     () => { const a = 2 + rnd(4); return numbers(times(5, i => a * 2 ** i), 'Each number is double the one before.'); },
@@ -532,7 +589,7 @@ const GAMES = {
   eye: { name: 'Trick of the Eye', skill: 'Focus', colour: '#ffc93f', blurb: 'Eight illusions. Can you see what is really there?', rounds: 8, max: 200, stars: [100, 150], play: playEye, keys: '1 to 3',
     rules: ['Look at each picture and answer the question.', 'Sometimes the two things match. Sometimes one really is bigger.', 'After you answer, the trick fades away so you can check.'] },
   next: { name: 'What’s Next', skill: 'Logic', colour: '#4fc9b6', blurb: 'Spot the pattern and finish the row.', rounds: 8, max: 160, stars: [100, 140], play: playNext, keys: '1 to 4',
-    rules: ['Work out how the row changes from one tile to the next.', 'Pick the tile that comes next. There is no timer.', 'You get two tries: 20 points for the first, 10 for the second.'] }
+    rules: ['Work out how the row changes from one tile to the next.', 'Pick the tile that comes next. Take the time you need.', 'You get two tries: 20 points for the first, 10 for the second.'] }
 };
 
 /* ---------- Moving between screens ---------- */
@@ -556,6 +613,24 @@ addEventListener('hashchange', show);
 addEventListener('resize', () => { setScene(scene); paintPosters(); });
 // Another tab changed the saved data: use the newer copy
 addEventListener('storage', e => { if (e.key === KEY && e.newValue && !run) { try { db = { ...db, ...JSON.parse(e.newValue) }; show(); } catch { /* keep what we have */ } } });
+
+/* ---------- What features.js can use ---------- */
+window.MentalMax = {
+  $, $$, esc, badge, GAMES, hooks, go, plural, ensurePlayer,
+  player: me,
+  session: () => run,
+  // Opens a shared round. m: { n, game, seed, startsAt } with startsAt on the performance.now() clock
+  startMatch(m) { match = m; go('play-' + m.game); },
+  endRun(why) { if (run && run.end) run.end(why); else if (run) { const r = run; stopRun(true); start(r.id, r.match); run.end(why); } },
+  // Freezes the current game behind a cover. html is what the cover says
+  pause(on, html = '') {
+    const body = $('#body'), old = $('.cover');
+    if (!on) { if (old) { old.remove(); body.inert = false; } run?.pause(false); return; }
+    if (!run) return;
+    run.pause(true);
+    if (!old && body) { body.inert = true; body.insertAdjacentHTML('afterend', `<div class="cover">${html}</div>`); }
+  }
+};
 
 showMotion();
 show();
