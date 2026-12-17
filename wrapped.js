@@ -70,7 +70,7 @@ function examplePlays() {
 window.drawWrapped = () => {
   const { player, esc, paint, SCENES } = MentalMax, p = player(), list = periods(p.plays);
   const now = list.find(x => x.id === period) || list[1], plays = p.plays.filter(x => x.at >= now.from && x.at < now.to);
-  $('#app').innerHTML = `<section class="wcover"><canvas aria-hidden="true"></canvas>
+  $('#app').innerHTML = `<section class="wcover"><canvas data-drift aria-hidden="true"></canvas>
     <h1 tabindex="-1" class="rib">${esc(p.name)}'s Wrapped</h1>
     <div class="mega ${now.name.length > 5 ? 'word' : ''}" data-t="${now.name}" style="${now.name.length > 5 ? '' : '--fs:clamp(96px,27vw,200px)'}"><span>${now.name}</span></div>
     <div class="seg" role="group" aria-label="Period">${list.map(x => `<button type="button" data-p="${x.id}" aria-pressed="${x === now}">${x.name}</button>`).join('')}</div>
@@ -78,6 +78,7 @@ window.drawWrapped = () => {
     <div class="row" style="justify-content:center">${plays.length ? '<button class="btn main" type="button" id="tell">Play my Wrapped</button>' : '<a class="btn main" href="#games">Pick a game</a>'}
     ${plays.length < 8 ? '<button class="btn" type="button" id="sample">See an example</button>' : ''}</div></section>`;
   paint($('.wcover canvas'), 'home', SCENES.home.bold, 6, { dpr: Math.min(2, devicePixelRatio || 1), cy: .36 });
+  MentalMax.drift();
   document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { period = b.dataset.p; window.drawWrapped(); $(`[data-p=${period}]`).focus(); });
   if ($('#tell')) $('#tell').onclick = () => tell(sumUp(plays), now.name, p.name);
   if ($('#sample')) $('#sample').onclick = () => tell(sumUp(examplePlays()), now.name, p.name, true);

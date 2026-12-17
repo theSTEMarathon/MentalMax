@@ -4,12 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mental Max</title>
-<meta name="claude:search" content="Mental Max is a gentle brain training web app with eight short games for memory, focus, logic, shapes, numbers and words, such as pairs, optical illusions, mental rotation and anagrams. It tracks scores, stars and a day streak, and has Wrapped, a year in review story like Spotify Wrapped. Op-art backgrounds move slowly, with a motion switch. Bottom buttons open sign in, multiplayer, a timer and live chat, which need the owner's own Firebase project.">
+<meta name="claude:search" content="Mental Max is a gentle brain training web app with eight short games for memory, focus, logic, shapes, numbers and words, such as pairs, optical illusions, mental rotation and anagrams. Players can make and share their own quizzes, matching pairs, word and ordering games. It tracks scores, stars and a day streak, and has Wrapped, a year in review story like Spotify Wrapped. Op-art backgrounds move slowly, with a motion switch. Bottom buttons open sign in, multiplayer, a timer and live chat, which need the owner's own Firebase project.">
 <meta name="theme-color" content="#a9b3ff">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
+<div id="float" aria-hidden="true"></div>
 
 <header id="top">
   <a class="brand" href="#games" aria-label="Mental Max, all games"><img src="assets/logo.webp" alt="" width="1100" height="441"></a>
@@ -57,6 +58,11 @@
   <div class="snav"><button type="button" class="btn" id="storyBack">Back</button><button type="button" class="btn main" id="storyNext">Next</button></div>
 </dialog>
 
+<dialog id="shareBox" aria-labelledby="shareTitle">
+  <div class="ihead"><h2 id="shareTitle"></h2><button type="button" class="close" id="shareClose">Close</button></div>
+  <div id="shareBody"></div>
+</dialog>
+
 <dialog id="confirm" aria-labelledby="cTitle">
   <h2 id="cTitle"></h2>
   <p id="cText"></p>
@@ -68,6 +74,7 @@
 
 <noscript><p style="padding:40px">Mental Max needs JavaScript turned on to run.</p></noscript>
 <script src="wrapped.js"></script>
+<script src="maker.js"></script>
 <script src="app.js"></script>
 <script src="firebase-config.js"></script>
 <script src="features.js"></script>

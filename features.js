@@ -6,9 +6,11 @@
    rooms/CODE/state/meta      { host, createdAt }
    rooms/CODE/state/members   uid: { name, badge, joinedAt, online }
    rooms/CODE/state/round     { n, game, seed, startAt, status }          host writes
+                              plus { gid, title } when game is 'custom' (one a player made)
    rooms/CODE/state/timer     { length, left, endsAt, state }             host writes
    rooms/CODE/state/progress  uid: { n, score, step, done }               each player writes their own
-   rooms/CODE/chat            id: { uid, name, text, at } */
+   rooms/CODE/chat            id: { uid, name, text, at }
+   games/CODE                 { owner, by, title, about, type, art, items, at }   shared games, only the owner writes */
 {
 'use strict';
 const { $, $$, esc, badge, GAMES, hooks, plural } = MentalMax, MM = MentalMax;
@@ -25,6 +27,7 @@ let connected = false;
 let room = null;             // { code, state, joinedAt, stop: [], handled }
 const now = () => Date.now() + clockGap;
 const uid = () => user?.uid;
+const verified = () => !!user?.emailVerified; // Google accounts are verified already
 const isHost = () => !!room?.state && room.state.meta.host === uid();
 const members = () => Object.entries(room?.state?.members || {}).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.joinedAt - b.joinedAt || (a.id < b.id ? -1 : 1));
 const at = path => D.ref(db, `rooms/${room.code}/${path}`);
@@ -73,6 +76,7 @@ function gate(what) {
   if (cloud === 'loading') return '<p>Connecting…</p>';
   if (cloud === 'failed') return '<p><b>Could not reach Firebase.</b> Check your internet connection and reload the page. The games still work.</p>';
   if (!user && what !== 'Sign in') return `<p>Sign in first. ${what} is for signed-in players only.</p><button class="btn main" type="button" id="toAuth">Sign in</button>`;
+  if (!verified() && what !== 'Sign in') return `<p>Verify your email first. ${what} is for players with a verified email.</p><button class="btn main" type="button" id="toAuth">Verify my email</button>`;
   return '';
 }
 
@@ -88,6 +92,7 @@ const AUTH_ERRORS = {
   'auth/password-does-not-meet-requirements': 'That password is too simple for this site. Make it longer, with letters and numbers.',
   'auth/invalid-email': 'Check the email address.',
   'auth/missing-password': 'Type your password.',
+  'auth/user-token-expired': 'Please log in again.',
   'auth/too-many-requests': 'Too many tries. Wait a few minutes, then try again.',
   'auth/network-request-failed': 'No connection. Check your internet and try again.',
   'auth/popup-blocked': 'The browser blocked the Google window. Allow pop-ups for this site and try again.',
@@ -101,9 +106,15 @@ const authError = e => AUTH_ERRORS[e.code] || `Sign-in did not work (${e.code ||
 
 function drawAuth() {
   const g = gate('Sign in');
-  fill(body('auth'), g || (user ? `
+  fill(body('auth'), g || (user && !verified() ? `
+    <h3>${sentAt ? 'Check your email' : 'Verify your email'}</h3>
+    <p>${sentAt ? `We sent a link to <b>${esc(user.email)}</b>. Open it, then come back here.` : `To use Multiplayer, Live chat and game sharing, confirm that <b>${esc(user.email)}</b> is yours. We will send you a link to click.`}</p>
+    ${sentAt ? '<p class="note">Nothing there after a minute? Look in Spam or Promotions.</p><button class="btn main" type="button" id="checkMail">I clicked the link</button>' : ''}
+    <button class="btn ${sentAt ? '' : 'main'}" type="button" id="sendMail">${sentAt ? 'Send it again' : 'Send the link'}</button>
+    <p class="err" role="alert"></p>
+    <button class="link" type="button" id="logout">Use a different account</button>` : user ? `
     <p>Signed in as</p><h3>${esc(myName())}</h3><p class="note">${esc(user.email || '')}</p>
-    <p>You can use Multiplayer and Live chat now. Your scores still stay on this device.</p>
+    <p>Your email is verified. You can use Multiplayer and Live chat, and share games you make. Your scores still stay on this device.</p>
     <button class="btn" type="button" id="logout">Log out</button>` : `
     <div class="seg"><button type="button" id="tabIn" aria-pressed="${!signUp}">Log in</button><button type="button" id="tabUp" aria-pressed="${signUp}">Sign up</button></div>
     <form id="authForm" novalidate>
@@ -117,21 +128,55 @@ function drawAuth() {
     <p class="or">or</p>
     <button class="btn" type="button" id="google">Continue with Google</button>`));
   const b = $('#dock [data-panel=auth]');
-  $('.lbl', b).textContent = user ? myName() : 'Sign in';
-  b.setAttribute('aria-label', user ? `Signed in as ${myName()}` : 'Sign in');
+  $('.lbl', b).textContent = !user ? 'Sign in' : verified() ? myName() : 'Verify email';
+  b.setAttribute('aria-label', !user ? 'Sign in' : verified() ? `Signed in as ${myName()}` : 'Verify your email');
   b.classList.toggle('live', !!user);
   $('#h-auth').textContent = user ? 'Your account' : 'Sign in';
+  waitToSend();
 }
 function setTab(up) { const mail = $('#aMail').value; signUp = up; drawAuth(); $('#aMail').value = mail; }
 function signedIn() {
   signUp = false;
   MM.ensurePlayer(myName(), uid());
-  if (location.hash === '#login' || !location.hash) MM.go('games');
-  draw(); toast(`Signed in as ${myName()}.`);
+  if ($('.login') || location.hash === '#login' || !location.hash) MM.arrive();
+  draw(); toast(verified() ? `Signed in as ${myName()}.` : sentAt ? 'Account made. Check your email for the link.' : 'Signed in. Verify your email to play with others.');
 }
+
+// Email verification. Firebase sends the email and hosts the page behind the link
+let sentAt = 0, checking = false;
+const WAIT = 60000; // between two emails
+function waitToSend() { // counts down on the button
+  const b = $('#sendMail'); if (!b || !sentAt) return;
+  const left = Math.ceil((sentAt + WAIT - Date.now()) / 1000);
+  b.disabled = left > 0; b.textContent = left > 0 ? `Send it again in ${left}s` : 'Send it again';
+}
+async function sendLink() {
+  // The link's page offers a way back to the app. Firebase refuses addresses that are not in Authorized domains, so then send it without one
+  try { await A.sendEmailVerification(user, { url: location.origin + location.pathname }); }
+  catch (e) { if (/continue-uri/.test(e.code)) await A.sendEmailVerification(user); else throw e; }
+  sentAt = Date.now();
+}
+async function onSendLink(b) {
+  await busy(b, async () => { try { await sendLink(); drawAuth(); toast('Link sent. Check your email.'); } catch (e) { err(body('auth'), authError(e)); } });
+  waitToSend();
+}
+// The database rules read the sign-in token, so it has to be renewed once the email is verified
+async function freshToken(u) { if (u.emailVerified && !(await u.getIdTokenResult()).claims.email_verified) await u.getIdToken(true); }
+async function checkVerified(asked) {
+  if (!user || verified() || checking) return;
+  checking = true;
+  try {
+    await A.reload(user); await freshToken(user);
+    if (verified()) { sentAt = 0; draw(); toast('Email verified. You can play with others now.'); }
+    else if (asked) err(body('auth'), 'Not verified yet. Open the link in the email first.');
+  } catch (e) { if (asked) err(body('auth'), authError(e)); } finally { checking = false; }
+}
+addEventListener('focus', () => checkVerified());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVerified(); });
+setInterval(() => { waitToSend(); if (sentAt && openPanel === 'auth' && !document.hidden && Date.now() - sentAt < 10 * MIN && Math.floor(Date.now() / 1000) % 5 === 0) checkVerified(); }, 1000);
 async function logOut() {
   if (room) await leave();
-  await A.signOut(auth); toast('Logged out.');
+  sentAt = 0; await A.signOut(auth); toast('Logged out.');
 }
 async function onAuthSubmit(form) {
   const mail = $('#aMail').value.trim(), pass = $('#aPass').value, name = $('#aName')?.value.trim();
@@ -141,7 +186,7 @@ async function onAuthSubmit(form) {
   err(form, '');
   await busy($('.btn', form), async () => {
     try {
-      if (signUp) { const c = await A.createUserWithEmailAndPassword(auth, mail, pass); await A.updateProfile(c.user, { displayName: name }); } else await A.signInWithEmailAndPassword(auth, mail, pass);
+      if (signUp) { const c = await A.createUserWithEmailAndPassword(auth, mail, pass); await A.updateProfile(c.user, { displayName: name }); user = c.user; try { await sendLink(); } catch (e) { console.warn('Verification email', e); } } else await A.signInWithEmailAndPassword(auth, mail, pass);
       signedIn();
     } catch (e) { err(form, authError(e)); }
   });
@@ -157,10 +202,11 @@ async function onForgot() {
 
 /* ---------- 2. Multiplayer rooms ---------- */
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0 or 1, which look alike
-const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(n => LETTERS[n % 32]).join('');
+const newCode = (size = 6) => [...crypto.getRandomValues(new Uint8Array(size))].map(n => LETTERS[n % 32]).join('');
 const meAsMember = () => ({ name: myName(), badge: MM.player()?.badge ?? 0, online: true });
 const idleTimer = length => ({ length, left: length, endsAt: 0, state: 'idle' });
-let pickGame = 'ink';
+let pickGame = 'ink'; // a built-in game's id, or the code of a shared one
+const sharedGames = () => (MM.player()?.made || []).filter(c => c.code);
 
 async function createRoom() {
   for (let i = 0; i < 3; i++) {
@@ -255,11 +301,13 @@ function onState(state) {
     else if (state.members[uid()].joinedAt < r.startAt && r.startAt - now() > -8000) beginRound(r);
   }
   if (r?.status === 'done' && MM.session()?.match?.n === r.n) MM.endRun('The round is over.');
-  if (isHost() && r?.status === 'playing' && now() > r.startAt + 2500) {
-    const here = players().filter(p => p.online);
-    if (here.every(p => p.done)) endRound(); // everyone still here has finished
-  }
   tick(); draw();
+}
+// The host closes the round once everyone still here has finished
+function endIfAllDone() {
+  const r = room?.state?.round;
+  if (!isHost() || r?.status !== 'playing' || now() < r.startAt + 2500 || room.closing === r.n) return;
+  if (players().filter(p => p.online).every(p => p.done)) { room.closing = r.n; endRound(); }
 }
 // People who took part in the current round, best score first
 function players() {
@@ -268,16 +316,23 @@ function players() {
 }
 const sendProgress = (n, score, step, done) => room && D.set(at(`state/progress/${uid()}`), { n, score, step, done }).catch(() => {});
 
-function beginRound(r) {
+async function beginRound(r) {
   MM.ensurePlayer(myName(), uid());
   sendProgress(r.n, 0, 0, false);
   if (openPanel && (openPanel !== 'chat' || innerWidth < 1100)) toggle(openPanel, false);
-  MM.startMatch({ n: r.n, game: r.game, seed: r.seed, startsAt: performance.now() + r.startAt - now() });
+  let made = null;
+  if (r.game === 'custom') {
+    try { made = window.cleanGame(await hooks.loadGame(r.gid)); } catch { /* told below */ }
+    if (room?.state?.round?.n !== r.n || room.state.round.status !== 'playing') return; // ended while loading
+    if (!made) { toast('That game did not open. You are out for this round.'); sendProgress(r.n, 0, 0, true); return; }
+  }
+  MM.startMatch({ n: r.n, game: made ? 'room' : r.game, seed: r.seed, startsAt: performance.now() + r.startAt - now() }, made);
 }
 function startRound() {
   const s = room.state, length = s.timer.length, startAt = Math.round(now()) + 4000;
+  const made = sharedGames().find(c => c.code === pickGame), what = made ? { game: 'custom', gid: made.code, title: made.title } : { game: GAMES[pickGame] ? pickGame : 'ink' };
   return D.update(at('state'), {
-    round: { n: (s.round?.n || 0) + 1, game: pickGame, seed: Math.floor(Math.random() * 1e9), startAt, status: 'playing' },
+    round: { n: (s.round?.n || 0) + 1, ...what, seed: Math.floor(Math.random() * 1e9), startAt, status: 'playing' },
     timer: { length, left: length, endsAt: startAt + length, state: 'running' }
   }).catch(e => toast(dbError(e, 'Could not start the round.')));
 }
@@ -288,7 +343,7 @@ function endRound(timeUp) {
 }
 hooks.progress = g => sendProgress(g.match.n, g.score, g.step, false);
 hooks.left = g => sendProgress(g.match.n, g.score, g.step, true);
-hooks.finished = (m, score) => { sendProgress(m.n, score, GAMES[m.game].rounds, true); draw(); };
+hooks.finished = (m, score) => { sendProgress(m.n, score, MM.gameOf(m.game).rounds, true); draw(); };
 hooks.openRoom = () => open('room');
 
 const ranking = () => `<ol class="who">${players().map(p => `<li class="${p.online ? '' : 'away'}">${badge(p.badge)}<span><b>${esc(p.name)}${p.id === uid() ? ' (you)' : ''}</b>${p.done ? 'Finished' : p.online ? 'Still playing' : 'Lost connection'}</span><span class="pt">${p.score}</span></li>`).join('')}</ol>`;
@@ -312,12 +367,13 @@ function drawRoom() {
   fill(el, `
     <div class="code"><span>Room code</span><b>${room.code}</b><button class="btn" type="button" id="copy">Copy code</button></div>
     ${connected ? '' : '<p class="err" role="alert">Connection lost. Trying to reconnect…</p>'}
-    ${scores ? `<h3>${GAMES[r.game].name}: ${playing ? 'scores so far' : 'results'}</h3>${ranking()}` : ''}
+    ${scores ? `<h3>${esc(r.title || GAMES[r.game]?.name || 'Round')}: ${playing ? 'scores so far' : 'results'}</h3>${ranking()}` : ''}
     <h3>In the room</h3>
     <ul class="who">${members().map(m => `<li class="${m.online ? '' : 'away'}">${badge(m.badge)}<span><b>${esc(m.name)}${m.id === uid() ? ' (you)' : ''}</b>${[m.id === s.meta.host ? 'Host' : '', m.online ? '' : 'Away'].filter(Boolean).join(', ') || 'Here'}</span></li>`).join('')}</ul>
     ${playing ? (isHost() ? '<button class="btn" type="button" id="stopRound">End the round now</button>' : '') : isHost() ? `
       <h3>${r ? 'Next round' : 'First round'}</h3>
-      <div class="games" role="group" aria-label="Game">${Object.entries(GAMES).map(([id, x]) => `<button type="button" data-game="${id}" style="--c:${x.colour}" aria-pressed="${id === pickGame}">${x.name}</button>`).join('')}</div>
+      <div class="games" role="group" aria-label="Game">${Object.entries(GAMES).map(([id, x]) => `<button type="button" data-game="${id}" style="--c:${x.colour}" aria-pressed="${id === pickGame}">${x.name}</button>`).join('')}${sharedGames().map(c => `<button type="button" data-game="${c.code}" style="--c:${GAMES[c.art].colour}" aria-pressed="${c.code === pickGame}">${esc(c.title)}</button>`).join('')}</div>
+      ${sharedGames().length ? '' : '<p class="note">Want to play a game you made? Share it in My games and it shows up here.</p>'}
       ${lengths(s.timer.length)}
       <button class="btn main" type="button" id="startRound">Start round</button>` : `<p>${esc(host?.name || 'The host')} picks the next game.</p>`}
     <button class="btn" type="button" id="leave">Leave room</button>`);
@@ -371,7 +427,7 @@ function tick() {
       if (isHost() && room.ended !== t.endsAt) { room.ended = t.endsAt; endRound(true); }
     }
   }
-  drawTimer(); drawLive();
+  endIfAllDone(); drawTimer(); drawLive();
 }
 setInterval(tick, 250);
 
@@ -413,12 +469,40 @@ async function sendChat() {
   try { await D.push(at('chat'), { uid: uid(), name: room.state.members[uid()].name, text, at: D.serverTimestamp() }); } catch (e) { if (!box.value) box.value = text; toast(dbError(e, 'That message was not sent.')); }
 }
 
+/* ---------- 5. Sharing made games ---------- */
+let wakeUp; const started = new Promise(r => wakeUp = r); // settles once Firebase has loaded or failed
+const plain = h => Object.assign(document.createElement('p'), { innerHTML: h }).textContent;
+const say = text => Object.assign(new Error(text), { shown: true });
+MM.toast = toast;
+hooks.me = uid;
+hooks.blocked = gate;
+hooks.loadGame = async code => {
+  await started;
+  if (cloud !== 'ready') throw say(plain(gate('Opening a shared game')));
+  try { return (await D.get(D.ref(db, 'games/' + code))).val(); } catch { throw say('Could not reach Firebase. Check your connection and try again.'); }
+};
+// Saves a game under its code, or under a new one the first time. Returns the code
+hooks.shareGame = async c => {
+  if (gate('Sharing')) throw say(plain(gate('Sharing')));
+  const { title, about, type, art } = c, items = c.items.map(it => ({ q: it.q, a: it.a, n: it.n, x: it.x }));
+  for (let i = 0; ; i++) {
+    const code = c.code || newCode(8);
+    try { await D.set(D.ref(db, 'games/' + code), { owner: uid(), by: myName(), title, about, type, art, items, at: D.serverTimestamp() }); return code; }
+    catch (e) { if (c.code || i === 2) throw say(c.code ? 'The shared game was not updated. Sign in with the account that shared it.' : dbError(e, 'Could not share the game.')); }
+  }
+};
+hooks.unshare = async code => {
+  if (gate('Sharing')) throw say(plain(gate('Sharing')));
+  try { await D.remove(D.ref(db, 'games/' + code)); } catch { throw say('Could not stop sharing. Sign in with the account that shared it.'); }
+};
+
 /* ---------- Clicks and forms inside the panels ---------- */
 const draw = () => { drawAuth(); drawRoom(); drawTimer(); drawChat(); drawLive(); };
 const CLICKS = {
   tabIn() { setTab(false); }, tabUp() { setTab(true); },
   google: onGoogle, forgot: onForgot, logout: logOut,
-  toAuth() { open('auth'); }, toRoom() { open('room'); },
+  checkMail: b => busy(b, () => checkVerified(true)), sendMail: onSendLink,
+  toAuth() { $('#shareBox').close(); open('auth'); }, toRoom() { open('room'); },
   create: b => busy(b, createRoom), leave,
   async copy() { try { await navigator.clipboard.writeText(room.code); toast('Room code copied.'); } catch { toast(`The room code is ${room.code}.`); } },
   startRound: b => busy(b, startRound), stopRound() { endRound(); },
@@ -426,7 +510,7 @@ const CLICKS = {
 };
 addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
-  if (b.closest('.drawer, .cover')) {
+  if (b.closest('.drawer, .cover, #shareBox')) {
     if (b.dataset.min) setTimer(idleTimer(b.dataset.min * MIN));
     else if (b.dataset.game) { pickGame = b.dataset.game; drawRoom(); }
     else CLICKS[b.id]?.(b);
@@ -450,12 +534,13 @@ async function connect() {
   try {
     const [app, a, d] = await Promise.all(['app', 'auth', 'database'].map(n => import(`${SDK}firebase-${n}.js`)));
     const fb = app.initializeApp(config); A = a; D = d; auth = A.getAuth(fb); db = D.getDatabase(fb);
-  } catch (e) { console.error('Firebase did not load', e); cloud = 'failed'; draw(); return; }
-  cloud = 'ready';
+  } catch (e) { console.error('Firebase did not load', e); cloud = 'failed'; wakeUp(); draw(); return; }
+  cloud = 'ready'; A.useDeviceLanguage(auth); wakeUp();
   D.onValue(D.ref(db, '.info/serverTimeOffset'), s => clockGap = s.val() || 0);
   D.onValue(D.ref(db, '.info/connected'), s => { connected = !!s.val(); if (connected) presence(); draw(); });
   A.onAuthStateChanged(auth, async u => {
     if (!u && room) closed();
+    if (u) try { await freshToken(u); } catch { /* offline: try again when the window gets focus */ }
     user = u; draw();
     let code = null; try { code = sessionStorage.getItem(SAVED_ROOM); } catch { /* storage blocked */ }
     if (u && code && !room) { // page was reloaded while in a room
@@ -464,5 +549,6 @@ async function connect() {
   });
 }
 draw();
-if (cloud === 'loading') connect();
+if (cloud === 'loading') connect(); else wakeUp();
+dispatchEvent(new Event('cloud')); // a shared game may be waiting for this file
 }

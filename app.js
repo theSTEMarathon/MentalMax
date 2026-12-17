@@ -1,6 +1,6 @@
 /* Mental Max. Plain JavaScript, no libraries.
    Sections: helpers, storage, backgrounds, screens, game runner, the eight games, start-up.
-   Wrapped (the year in review) is in wrapped.js.
+   Wrapped (the year in review) is in wrapped.js. Games that players make are in maker.js.
    Sign-in, multiplayer, timer and chat live in features.js and use window.MentalMax (at the end). */
 {
 'use strict';
@@ -31,6 +31,14 @@ try {
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); canSave = true; } catch { canSave = false; } };
 const me = () => db.players.find(p => p.id === db.current);
 
+// Made games keep their own best score and stay out of points and Wrapped, so nobody can pad their total
+function addMadePlay(id, score) {
+  const p = me(), c = p.made?.find(x => 'c-' + x.id === id), before = c?.best;
+  if (c) { c.best = Math.max(before ?? 0, score); c.played = (c.played || 0) + 1; }
+  if (!p.days.includes(dayKey())) p.days = [...p.days, dayKey()].slice(-400);
+  save();
+  return { before, isBest: before !== undefined && score > before };
+}
 function addPlay(game, score, stars) {
   const p = me();
   const before = p.best[game];
@@ -189,7 +197,8 @@ const paintPosters = () => $$('canvas[data-art]').forEach(cv =>
 const bg = $('#bg');
 let scene = 'home', clock = 40, lastFrame = 0, centreY = .5;
 let motion = db.motion ?? !matchMedia('(prefers-reduced-motion: reduce)').matches;
-const paintBg = () => paint(bg, scene, SCENES[scene].soft, clock, { cy: centreY });
+const scrolled = () => scene === 'home' ? Math.max(0, scrollY) : 0;
+const paintBg = () => paint(bg, scene, SCENES[scene].soft, clock, { cy: centreY - (motion ? scrolled() * .3 / innerHeight : 0) });
 function frame(now) {
   if (motion && !document.hidden && now - lastFrame > 32) {
     clock += Math.min(.1, (now - lastFrame) / 1000); lastFrame = now; hooks.frame ? hooks.frame(clock) : paintBg();
@@ -198,15 +207,15 @@ function frame(now) {
 }
 function setScene(name) {
   scene = name;
-  const hero = $('.login > img');
-  centreY = hero ? (hero.offsetTop + hero.offsetWidth * .2) / innerHeight : .62;
-  paintBg();
+  const hero = $('.login > img'), hello = $('.hello');
+  centreY = hero ? (hero.offsetTop + hero.offsetWidth * .2) / innerHeight : hello ? (hello.offsetTop + hello.offsetHeight / 2) / innerHeight : .62;
+  layFloats(); paintBg();
 }
 function showMotion() {
   root.dataset.motion = motion ? 'on' : 'off';
   $('#motion').setAttribute('aria-checked', motion);
 }
-$('#motion').onclick = () => { motion = !motion; db.motion = motion; save(); showMotion(); paintBg(); };
+$('#motion').onclick = () => { motion = !motion; db.motion = motion; save(); showMotion(); layFloats(); paintBg(); };
 
 /* ---------- Player badges ---------- */
 const N = '#1e1b4b', A = '#fbbf24', I = '#6366f1', C = '#ff7f66', T = '#3fc3ae';
@@ -220,6 +229,40 @@ const BADGES = [
 ];
 const badge = i => `<svg class="badge" viewBox="0 0 100 100" role="img" aria-label="${BADGES[i][0]}">${BADGES[i][1]}<circle cx="50" cy="50" r="46" fill="none" stroke="${N}" stroke-width="5"/></svg>`;
 const badgePicker = on => `<fieldset><legend>Badge</legend><div class="badges">${BADGES.map((b, i) => `<label><input type="radio" name="badge" value="${i}" aria-label="${b[0]}" ${i === on ? 'checked' : ''}>${badge(i)}</label>`).join('')}</div></fieldset>`;
+
+/* ---------- Parallax ----------
+   Runs on the pages that scroll, not in games. The Motion switch turns it off.
+   Layers from back to front: background pattern, floating shapes, greeting, posters.
+   Each shape: picture (a badge number or a star colour), left %, place down the page 0 to 1, size, speed, turn.
+   Speed 1 moves with the page. Lower looks farther away, higher looks closer. */
+const FLOATS = [
+  [A, 7, .12, 44, .35, 0], [2, 88, .13, 104, .7, .04], [0, 2, .3, 92, .75, 0], [I, 95, .33, 34, .3, 0], [5, 15, .24, 50, .4, .12], [A, 71, .22, 30, .5, 0],
+  [3, 97, .5, 84, .8, .03], [A, 1, .55, 58, 1.25, 0], [1, 26, .4, 46, .4, .08], [4, 94, .74, 74, 1.2, 0], [5, 0, .78, 108, .85, .06], [A, 50, .64, 38, .45, 0], [2, 4, .97, 60, .55, -.05], [0, 90, .95, 62, .6, 0]
+];
+const floats = $('#float');
+floats.innerHTML = FLOATS.map(([k]) => typeof k === 'number' ? badge(k) : `<svg viewBox="0 0 100 100"><path d="M50 2Q56 44 98 50Q56 56 50 98Q44 56 2 50Q44 44 50 2Z" fill="${k}" stroke="${N}" stroke-width="5" stroke-linejoin="round"/></svg>`).join('');
+// Spreads the shapes over the whole page, however long it is
+function layFloats() {
+  floats.hidden = scene !== 'home';
+  const extra = Math.max(0, root.scrollHeight - innerHeight), small = innerWidth < 760 ? .62 : 1, text = !$('.hello') && !$('.login'); // pages with plain text keep the middle clear
+  [...floats.children].forEach((el, i) => {
+    const [, x, down, size, speed] = FLOATS[i], s = size * small;
+    el.style.cssText = `width:${s}px;left:calc(${x}% - ${s / 2}px);top:${down * (innerHeight + extra * (motion ? speed : 1)) - s / 2}px;opacity:${speed < .5 ? .7 : 1};${text && x > 5 && x < 94 ? 'display:none' : ''}`;
+  });
+  drift();
+}
+function drift() {
+  const y = scrolled(), hello = $('.hello'), arts = $$('[data-drift]').map(el => [el, el.parentElement.getBoundingClientRect()]);
+  [...floats.children].forEach((el, i) => { const [, , , , speed, turn] = FLOATS[i]; el.style.transform = `translate3d(0,${-y * (motion ? speed : 1)}px,0) rotate(${motion ? y * turn : 0}deg)`; });
+  if (hello) { hello.style.transform = motion ? `translate3d(0,${y * .45}px,0)` : ''; hello.style.opacity = motion ? Math.max(0, 1 - y / (hello.offsetHeight * .8)) : ''; }
+  // Pictures are taller than their frames and slide inside them, like a view through a window
+  arts.forEach(([el, r]) => { const k = Math.max(-1, Math.min(1, (r.top + r.height / 2) / innerHeight * 2 - 1)); el.style.transform = motion ? `translate3d(0,${-k * r.height * .165}px,0)` : ''; });
+}
+let drifting = false;
+addEventListener('scroll', () => {
+  if (!motion || drifting || scene !== 'home') return;
+  drifting = true; requestAnimationFrame(() => { drifting = false; drift(); if (!hooks.frame) paintBg(); });
+}, { passive: true });
 
 /* ---------- Screens ---------- */
 const star = on => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.1L12 17.9l-6.3 3.5L7 14.3l-5.2-5 7.1-.9z" fill="${on ? A : '#e4e6f7'}" stroke="${N}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
@@ -235,7 +278,7 @@ function login() {
       <ul class="players">${db.players.map(p => `<li><button type="button" data-id="${esc(p.id)}">${badge(p.badge)}<span><b>${esc(p.name)}</b>${p.total} points</span></button></li>`).join('')}</ul>
       <button class="btn" type="button" id="new">Add a player</button>` : `
       <h1 tabindex="-1">Create your player</h1>
-      <p>Eight short games for memory, focus, logic, shapes, numbers and words. Each takes about two minutes.</p>
+      <p>${location.hash.startsWith('#game-') ? 'Someone sent you a game. Make a player to open it. ' : ''}Eight short games for memory, focus, logic, shapes, numbers and words. Each takes about two minutes.</p>
       <form novalidate>
         <div><label class="f" for="name">Name</label><input id="name" type="text" maxlength="20" autocomplete="nickname" aria-describedby="nameErr"><p class="err" id="nameErr" role="alert"></p></div>
         ${badgePicker(rnd(6))}
@@ -270,18 +313,22 @@ function checkName(id) {
   if (!name || same) { $('#name').focus(); return ''; }
   return name;
 }
-function enter(id) { db.current = id; save(); go('games'); }
+// Goes to the game someone was sent a link to, or to the home page
+const arrive = () => go(location.hash.startsWith('#game-') ? location.hash.slice(1) : 'games');
+function enter(id) { db.current = id; save(); arrive(); }
 
+const best = (p, id) => EXTRA[id] ? p.made.find(c => 'c-' + c.id === id).best : p.best[id];
 function home() {
   const p = me(), s = streak(p), today = p.days.includes(dayKey());
-  app.innerHTML = `<div class="hello"><div><h1 tabindex="-1">Hello, ${esc(p.name)}</h1>
-    <p>Pick a game. Each one takes about two minutes.</p></div>
+  app.innerHTML = `<div class="hello"><h1 tabindex="-1" aria-label="Hello, ${esc(p.name)}"><span class="hi">Hello,</span><span class="mega" data-t="${esc(p.name)}" style="--fs:min(132px,${Math.round(2000 / p.name.length)}px,${Math.round(150 / p.name.length)}vw)"><span>${esc(p.name)}</span></span></h1>
+    <p class="rib">Pick a game. Each takes about two minutes</p>
     ${s ? `<p class="streak">${s}-day streak${today ? '' : '. Play today to keep it going'}</p>` : ''}</div>
-    <a class="wrapban" href="#wrapped"><canvas data-art="home" aria-hidden="true"></canvas><span class="wt">Your ${new Date().getFullYear()} Wrapped</span><span class="wb">See my story</span></a>
-    <div class="posters">${Object.entries(GAMES).map(([id, g]) => `<a class="poster" href="#play-${id}" style="--c:${g.colour}">
-      <canvas data-art="${id}" aria-hidden="true"></canvas>
-      <div class="t"><h2>${g.name}</h2><p><b>${g.skill}.</b> ${g.blurb}</p>
-      <div class="go"><span>Play</span><span>${p.best[id] === undefined ? 'New' : `Best ${p.best[id]}`}</span></div></div></a>`).join('')}</div>`;
+    <div class="banners"><a class="wrapban" href="#wrapped"><canvas data-art="home" data-drift aria-hidden="true"></canvas><span class="wt">Your ${new Date().getFullYear()} Wrapped</span><span class="wb">See my story</span></a>
+      <a class="wrapban" href="#mygames"><canvas data-art="pairs" data-drift aria-hidden="true"></canvas><span class="wt">Make your own game</span><span class="wb">${p.made?.length ? 'My games' : 'Start'}</span></a></div>
+    <div class="posters">${[...Object.entries(GAMES), ...(p.made || []).map(c => ['c-' + c.id, EXTRA['c-' + c.id]])].map(([id, g]) => `<a class="poster" href="#play-${id}" style="--c:${g.colour}">
+      <div class="art"><canvas data-art="${g.art || id}" data-drift aria-hidden="true"></canvas></div>
+      <div class="t"><h2>${esc(g.name)}</h2><p><b>${g.skill}.</b> ${esc(g.blurb)}</p>
+      <div class="go"><span>Play</span><span>${best(p, id) === undefined ? 'New' : `Best ${best(p, id)}`}</span></div></div></a>`).join('')}</div>`;
   paintPosters();
 }
 
@@ -317,16 +364,21 @@ function player() {
     p.name = name; p.badge = +$('[name=badge]:checked').value; save(); $('#saved').textContent = 'Changes saved.';
   };
   $('#out').onclick = () => { db.current = null; save(); go('login'); };
-  $('#del').onclick = () => {
-    $('#cTitle').textContent = `Delete ${p.name}?`;
-    $('#cText').textContent = 'This removes the player and all their scores. It cannot be undone.';
-    $('#confirm').showModal();
-  };
+  $('#del').onclick = () => ask(`Delete ${p.name}?`, 'This removes the player, their scores and the games they made on this device. It cannot be undone.', 'Delete player', 'Keep player',
+    () => { db.players = db.players.filter(x => x.id !== db.current); db.current = null; save(); go('login'); });
+}
+// One question box for everything that can't be undone
+function ask(title, text, yes, no, then) {
+  $('#cTitle').textContent = title; $('#cText').textContent = text; $('#cYes').textContent = yes; $('#cNo').textContent = no;
+  $('#cYes').onclick = () => { $('#confirm').close(); then(); };
+  $('#confirm').showModal();
 }
 $('#cNo').onclick = () => $('#confirm').close();
-$('#cYes').onclick = () => { $('#confirm').close(); db.players = db.players.filter(p => p.id !== db.current); db.current = null; save(); go('login'); };
 
 /* ---------- Game runner ---------- */
+// Made games, by id: 'c-...' for the player's own list, 'room' for the one a multiplayer room is playing
+const EXTRA = {};
+const gameOf = id => GAMES[id] || EXTRA[id];
 let run = null; // the game in progress
 let match = null; // a multiplayer round waiting to open
 const hooks = { progress() {}, finished() {}, left() {}, openRoom() {} }; // filled in by features.js
@@ -355,16 +407,16 @@ function stopRun(finished) {
 }
 
 function play(id) {
-  const g = GAMES[id];
+  const g = gameOf(id);
   app.innerHTML = `<section class="panel play" style="--c:${g.colour}">
-    <div class="bar"><button class="quit" type="button">Back</button><h1 tabindex="-1">${g.name}</h1><div class="pts" aria-label="Score" hidden>0</div></div>
+    <div class="bar"><button class="quit" type="button">Back</button><h1 tabindex="-1">${esc(g.name)}</h1><div class="pts" aria-label="Score" hidden>0</div></div>
     <div id="live" hidden></div><div class="body" id="body"></div></section>`;
-  $('.quit').onclick = () => go('games');
+  $('.quit').onclick = () => go(g.custom && id !== 'room' ? 'mygames' : 'games');
   if (match && match.game === id) { const m = match; match = null; countIn(id, m); } else intro(id);
 }
 // Multiplayer rounds open on a short countdown so everyone starts together
 function countIn(id, m) {
-  const g = GAMES[id];
+  const g = gameOf(id);
   run = session(id, m);
   $('.quit').textContent = 'Quit';
   $('#body').innerHTML = `<div class="stage intro"><h2>Round ${m.n} starts in</h2><div class="big" id="count"></div><ul>${g.rules.map(r => `<li>${r}</li>`).join('')}</ul></div>`;
@@ -377,8 +429,9 @@ function countIn(id, m) {
   tick();
 }
 function intro(id) {
-  const g = GAMES[id];
-  $('#body').innerHTML = `<div class="stage intro"><canvas data-art="${id}" aria-hidden="true"></canvas>
+  const g = gameOf(id);
+  $('#body').innerHTML = `<div class="stage intro"><canvas data-art="${g.art || id}" aria-hidden="true"></canvas>
+    ${g.custom?.about ? `<p>${esc(g.custom.about)}</p>` : ''}
     <h2>How to play</h2><ul>${g.rules.map(r => `<li>${r}</li>`).join('')}</ul>
     ${g.keys ? `<p class="keys">On a keyboard, press ${g.keys} to answer.</p>` : ''}
     <button class="btn main" type="button" id="start">Start</button></div>`;
@@ -388,7 +441,7 @@ function intro(id) {
 function start(id, m) {
   stopRun(true);
   if (m) random = seeded(m.seed);
-  const g = GAMES[id];
+  const g = gameOf(id);
   $('#body').innerHTML = `<div class="pips" aria-hidden="true">${'<i></i>'.repeat(g.rounds)}</div><div class="stage" id="stage"></div><div class="say" role="status"></div>`;
   $('.quit').textContent = 'Quit';
   const pts = $('.pts'); pts.hidden = false; pts.textContent = '0';
@@ -404,8 +457,8 @@ function start(id, m) {
   g.play(s);
 }
 function result(id, score, m, why) {
-  const g = GAMES[id], stars = score >= g.stars[1] ? 3 : score >= g.stars[0] ? 2 : 1;
-  const r = addPlay(id, score, stars), ids = Object.keys(GAMES), nextId = ids[(ids.indexOf(id) + 1) % ids.length];
+  const g = gameOf(id), stars = score >= g.stars[1] ? 3 : score >= g.stars[0] ? 2 : 1;
+  const r = g.custom ? addMadePlay(id, score) : addPlay(id, score, stars), ids = Object.keys(GAMES), nextId = ids[(ids.indexOf(id) + 1) % ids.length];
   const line = r.before === undefined ? 'Your first score for this game.' : r.isBest ? `Up from ${r.before}.` : score === r.before ? 'Level with your best.' : `Your best is ${r.before}.`;
   $('.pts').hidden = true; $('.quit').textContent = 'Back';
   $('#body').innerHTML = `<div class="stage result">
@@ -417,6 +470,7 @@ function result(id, score, m, why) {
     ${stars < 3 && !m ? `<p>Score ${stars === 1 ? g.stars[0] : g.stars[1]} for ${stars + 1} stars.</p>` : ''}
     <div class="row">${m
       ? '<button class="btn main" type="button" id="again">Open the room</button><a class="btn" href="#scores">See scores</a>'
+      : g.custom ? '<button class="btn main" type="button" id="again">Play again</button><a class="btn" href="#mygames">My games</a>'
       : `<button class="btn main" type="button" id="again">Play again</button><a class="btn" href="#play-${nextId}">Next game: ${GAMES[nextId].name}</a><a class="btn" href="#scores">See scores</a>`}</div></div>`;
   $('#again').onclick = () => m ? hooks.openRoom() : start(id);
   if (m) hooks.finished(m, score);
@@ -761,19 +815,21 @@ const WORDS = {
   6: 'rocket banana monkey guitar bridge window yellow pencil puzzle spring summer rabbit butter jungle market dragon school turtle bright cookie ticket'.split(' '),
   7: 'rainbow kitchen balloon giraffe holiday dolphin penguin blanket diamond popcorn picture morning journey village chicken captain library volcano'.split(' ')
 };
-function playWords(g) {
-  const sizes = [4, 4, 5, 5, 6, 6, 7, 7], used = []; let i = 0;
+// list: words from a made game, as [{ chars, clue }]. Without it, words come from WORDS
+function playWords(g, list) {
+  const sizes = list || [4, 4, 5, 5, 6, 6, 7, 7], used = []; let i = 0;
   const next = () => {
     if (i === sizes.length) return g.end();
     g.round(i);
-    const word = pick(WORDS[sizes[i++]].filter(w => !used.includes(w))); used.push(word);
-    let letters; do letters = shuffle([...word]); while (letters.join('') === word);
+    const now = sizes[i++], word = list ? now.chars : [...pick(WORDS[now].filter(w => !used.includes(w)))], whole = word.join(''); used.push(whole);
+    let letters; do letters = shuffle(word); while (letters.join('') === whole);
+    const cols = word.length > 7 ? Math.ceil(word.length / 2) : word.length;
     let put = [], cost = 0, open = true;
-    g.stage.innerHTML = `<h2>Unscramble the word</h2><div class="slots" style="--n:${word.length}"></div><div class="letters" style="--n:${word.length}"></div><button class="btn" type="button" id="hint">Hint</button>`;
+    g.stage.innerHTML = `<h2 class="ask">${list && now.clue ? esc(now.clue) : 'Unscramble the word'}</h2><div class="slots" style="--n:${cols}"></div><div class="letters" style="--n:${cols}"></div><button class="btn" type="button" id="hint">Hint</button>`;
     const slots = $('.slots', g.stage), tray = $('.letters', g.stage);
     const draw = () => {
-      slots.innerHTML = times(word.length, k => `<button type="button" class="slot" ${put[k] === undefined ? 'disabled aria-label="Empty"' : `aria-label="Take back ${letters[put[k]]}"`}>${put[k] === undefined ? '' : letters[put[k]]}</button>`).join('');
-      tray.innerHTML = letters.map((l, k) => `<button type="button" class="btn letter" ${put.includes(k) ? 'disabled' : ''}>${l}</button>`).join('');
+      slots.innerHTML = times(word.length, k => `<button type="button" class="slot" ${put[k] === undefined ? 'disabled aria-label="Empty"' : `aria-label="Take back ${esc(letters[put[k]])}"`}>${put[k] === undefined ? '' : esc(letters[put[k]])}</button>`).join('');
+      tray.innerHTML = letters.map((l, k) => `<button type="button" class="btn letter" ${put.includes(k) ? 'disabled' : ''}>${esc(l)}</button>`).join('');
       [...slots.children].forEach((b, k) => b.onclick = () => { if (open) { put.splice(k, 1); draw(); } });
       [...tray.children].forEach((b, k) => b.onclick = () => add(k));
     };
@@ -781,10 +837,10 @@ function playWords(g) {
       if (!open || put.includes(k)) return;
       put.push(k); draw();
       if (put.length < word.length) return;
-      if (put.map(x => letters[x]).join('') !== word) { cost++; g.say('Not quite. Tap a letter above to take it back.', 'bad'); return; }
+      if (put.map(x => letters[x]).join('') !== whole) { cost++; g.say('Not quite. Tap a letter above to take it back.', 'bad'); return; }
       open = false; const pts = Math.max(5, 20 - cost * 5); g.add(pts);
       slots.classList.add('solved'); $('#hint').disabled = true;
-      g.say(`Yes, ${word}. ${pts} points.`, 'good'); g.later(next, 1300);
+      g.say(`Yes, ${whole}. ${pts} points.`, 'good'); g.later(next, 1300);
     };
     $('#hint').onclick = () => { // keeps the letters that are already right and adds the next one
       if (!open) return;
@@ -827,15 +883,17 @@ const GAMES = {
 /* ---------- Moving between screens ---------- */
 const go = h => { if (location.hash === '#' + h) show(); else location.hash = h; };
 function show() {
-  stopRun(); $('#story').close();
+  stopRun(); $$('dialog[open]').forEach(d => d.close());
   let h = location.hash.slice(1);
   if (!me()) h = 'login'; else if (h === 'login' || !h) h = 'games';
-  const game = h.startsWith('play-') && GAMES[h.slice(5)] ? h.slice(5) : '';
-  const screen = game ? () => play(game) : { login, scores, player, wrapped: () => window.drawWrapped() }[h] || home;
+  Object.keys(EXTRA).forEach(k => { if (k !== 'room') delete EXTRA[k]; });
+  (me()?.made || []).forEach(c => { EXTRA['c-' + c.id] = window.buildGame(c, 'c-' + c.id); });
+  const game = h.startsWith('play-') && gameOf(h.slice(5)) ? h.slice(5) : '', sent = /^game-[A-Z2-9]{8}$/.test(h) && h.slice(5);
+  const screen = game ? () => play(game) : sent ? () => window.drawShared(sent) : { mygames: () => window.drawMine(), make: () => window.drawMake(), login, scores, player, wrapped: () => window.drawWrapped() }[h] || home;
   screen();
   $('#nav').hidden = $('.brand').hidden = h === 'login';
-  $$('#nav a').forEach(a => { const on = a.hash === '#' + h || (a.hash === '#games' && (game || screen === home)); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
-  setScene(game || 'home');
+  $$('#nav a').forEach(a => { const on = a.hash === '#' + h || (a.hash === '#games' && (game || sent || screen === home || h === 'mygames' || h === 'make')); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  setScene(game ? gameOf(game).art || game : 'home');
   scrollTo(0, 0);
   if (shown) $('h1', app)?.focus({ preventScroll: true });
   shown = true;
@@ -850,10 +908,11 @@ addEventListener('storage', e => { if (e.key === KEY && e.newValue && !run) { tr
 window.MentalMax = {
   $, $$, esc, badge, GAMES, hooks, go, plural, ensurePlayer,
   player: me,
-  session: () => run, paint, SCENES, dayKey,
+  session: () => run, gameOf, arrive, ask, save, shuffle, options, playWords, paintPosters, relay: () => setScene(scene), drift, paint, SCENES, dayKey,
   motion: () => motion, clock: () => clock,
   // Opens a shared round. m: { n, game, seed, startsAt } with startsAt on the performance.now() clock
-  startMatch(m) { match = m; go('play-' + m.game); },
+  // made: the content, when it is a game somebody made
+  startMatch(m, made) { if (made) EXTRA.room = window.buildGame(made, 'room'); match = m; go('play-' + m.game); },
   endRun(why) { if (run && run.end) run.end(why); else if (run) { const r = run; stopRun(true); start(r.id, r.match); run.end(why); } },
   // Freezes the current game behind a cover. html is what the cover says
   pause(on, html = '') {
@@ -867,5 +926,6 @@ window.MentalMax = {
 
 showMotion();
 show();
+document.fonts?.ready.then(() => setScene(scene)); // sizes change once the fonts arrive
 requestAnimationFrame(frame);
 }

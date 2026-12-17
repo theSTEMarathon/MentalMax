@@ -8,7 +8,8 @@
         ".read": "auth != null && data.child('state/members').child(auth.uid).exists()",
         // Create: you must be the host and a member. A code can be reused a day after its room was made.
         // Delete: host only.
-        ".write": "auth != null && ((newData.exists() && (!data.exists() || data.child('state/meta/createdAt').val() < now - 86400000) && newData.child('state/meta/host').val() === auth.uid && newData.child('state/members').child(auth.uid).exists() && newData.child('state/meta/createdAt').val() === now && !newData.child('chat').exists()) || (!newData.exists() && data.child('state/meta/host').val() === auth.uid))",
+        // Making or joining a room and chatting need a verified email.
+        ".write": "auth != null && ((newData.exists() && auth.token.email_verified === true && (!data.exists() || data.child('state/meta/createdAt').val() < now - 86400000) && newData.child('state/meta/host').val() === auth.uid && newData.child('state/members').child(auth.uid).exists() && newData.child('state/meta/createdAt').val() === now && !newData.child('chat').exists()) || (!newData.exists() && data.child('state/meta/host').val() === auth.uid))",
         ".validate": "$code.matches(/^[A-HJ-NP-Z2-9]{6}$/)",
         "state": {
           "meta": {
@@ -23,7 +24,7 @@
           "members": {
             "$uid": {
               // People add, change and remove only themselves, and only in a room that exists
-              ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('state/meta').exists()",
+              ".write": "auth != null && auth.uid === $uid && (auth.token.email_verified === true || !newData.exists()) && root.child('rooms').child($code).child('state/meta').exists()",
               ".validate": "newData.hasChildren(['name', 'badge', 'joinedAt', 'online'])",
               "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
               "badge": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5" },
@@ -39,6 +40,8 @@
             "game": { ".validate": "newData.isString() && newData.val().matches(/^[a-z]{2,12}$/)" },
             "seed": { ".validate": "newData.isNumber()" },
             "startAt": { ".validate": "newData.isNumber()" },
+            "gid": { ".validate": "newData.isString() && newData.val().matches(/^[A-HJ-NP-Z2-9]{8}$/)" },
+            "title": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "status": { ".validate": "newData.val() === 'playing' || newData.val() === 'done'" },
             "$other": { ".validate": false }
           },
@@ -67,12 +70,39 @@
         "chat": {
           "$message": {
             // Members can add messages under their own name. Nobody can edit or delete one.
-            ".write": "auth != null && !data.exists() && newData.exists() && root.child('rooms').child($code).child('state/members').child(auth.uid).exists()",
+            ".write": "auth != null && auth.token.email_verified === true && !data.exists() && newData.exists() && root.child('rooms').child($code).child('state/members').child(auth.uid).exists()",
             ".validate": "newData.hasChildren(['uid', 'name', 'text', 'at'])",
             "uid": { ".validate": "newData.val() === auth.uid" },
             "name": { ".validate": "newData.val() === root.child('rooms').child($code).child('state/members').child(auth.uid).child('name').val()" },
             "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 300" },
             "at": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+    "games": {
+      "$game": {
+        // Games that players share. Anyone with the code can read one, but nobody can list them all.
+        ".read": true,
+        // Only a player with a verified email can share, and only the owner can change or delete
+        ".write": "auth != null && auth.token.email_verified === true && (!data.exists() || data.child('owner').val() === auth.uid) && (!newData.exists() || newData.child('owner').val() === auth.uid)",
+        ".validate": "$game.matches(/^[A-HJ-NP-Z2-9]{8}$/) && newData.hasChildren(['owner', 'by', 'title', 'type', 'art', 'items', 'at'])",
+        "owner": { ".validate": "newData.val() === auth.uid" },
+        "by": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+        "title": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40" },
+        "about": { ".validate": "newData.isString() && newData.val().length <= 80" },
+        "type": { ".validate": "newData.isString() && newData.val().matches(/^(quiz|match|word|order)$/)" },
+        "art": { ".validate": "newData.isString() && newData.val().matches(/^[a-z]{2,12}$/)" },
+        "at": { ".validate": "newData.val() === now" },
+        "items": {
+          "$i": {
+            ".validate": "$i.matches(/^1?[0-9]$/)",
+            "q": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "a": { ".validate": "newData.isString() && newData.val().length <= 120" },
+            "n": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "x": { "$j": { ".validate": "$j.matches(/^[0-5]$/) && newData.isString() && newData.val().length <= 120" } },
             "$other": { ".validate": false }
           }
         },
