@@ -1,5 +1,6 @@
 /* Mental Max. Plain JavaScript, no libraries.
-   Sections: helpers, storage, backgrounds, screens, game runner, the four games, start-up.
+   Sections: helpers, storage, backgrounds, screens, game runner, the eight games, start-up.
+   Wrapped (the year in review) is in wrapped.js.
    Sign-in, multiplayer, timer and chat live in features.js and use window.MentalMax (at the end). */
 {
 'use strict';
@@ -34,7 +35,7 @@ function addPlay(game, score, stars) {
   const p = me();
   const before = p.best[game];
   p.plays.push({ game, score, stars, at: Date.now() });
-  p.plays = p.plays.slice(-300);
+  p.plays = p.plays.slice(-1500);
   p.count[game] = (p.count[game] || 0) + 1;
   p.total += score;
   p.best[game] = Math.max(before ?? 0, score);
@@ -49,7 +50,7 @@ function streak(p) {
   return n;
 }
 
-/* ---------- Backgrounds: five classic op-art illusions ---------- */
+/* ---------- Backgrounds: op-art illusions ---------- */
 const TAU = Math.PI * 2;
 const ART = {
   // Skewed rings that seem to spiral
@@ -115,14 +116,62 @@ const ART = {
       c.closePath();
     }
     c.fill();
+  },
+  // Stacked cubes that flip between poking out and poking in
+  cubes(c, w, h, t, p, k) {
+    const s = k.s || Math.max(34, w / 30), dx = s * Math.sqrt(3), dy = s * 1.5, ox = (t * 3) % dx, oy = (t * 1.73) % (dy * 2);
+    [[p[1], -1], [p[2], 1]].forEach(([col, side]) => {
+      c.fillStyle = col; c.beginPath();
+      for (let j = -3; j * dy < h + dy * 2; j++) for (let i = -2; i * dx < w + dx * 2; i++) {
+        const x = i * dx + (j & 1 ? dx / 2 : 0) + ox, y = j * dy + oy, e = side * dx / 2;
+        c.moveTo(x, y); c.lineTo(x + e, y - s / 2); c.lineTo(x + e, y + s / 2); c.lineTo(x, y + s); c.closePath();
+      }
+      c.fill();
+    });
+  },
+  // Nested squares that seem to spiral down a tunnel
+  twist(c, w, h, t, p, k) {
+    const step = .13 + .05 * Math.sin(t * .13), cy = h * (k.cy ?? .5), shrink = k.s || .88;
+    for (let r = Math.hypot(w, h), i = 0; r > 5; r *= shrink, i++) {
+      c.fillStyle = p[i % 2]; c.beginPath();
+      for (let q = 0; q < 4; q++) { const a = q * TAU / 4 + i * step + t * .02; c.lineTo(w / 2 + Math.cos(a) * r, cy + Math.sin(a) * r); }
+      c.closePath(); c.fill();
+    }
+  },
+  // Dots that swell and shrink, so the flat page looks rolled
+  dots(c, w, h, t, p, k) {
+    const s = k.s || Math.max(36, w / 32);
+    c.fillStyle = p[1]; c.beginPath();
+    for (let j = 0, y = s / 2; y < h + s; y += s * .87, j++) for (let x = j % 2 ? 0 : s / 2; x < w + s; x += s) {
+      const r = s * (.28 + .17 * Math.sin(x * .16 / s * 2 + t * .25) * Math.cos(y * .2 / s * 2 - t * .18));
+      c.moveTo(x + r, y); c.arc(x, y, r, 0, TAU);
+    }
+    c.fill();
+  },
+  // Zigzag bands that look like folded paper
+  folds(c, w, h, t, p, k) {
+    const s = k.s || Math.max(44, w / 24), b = s * .62, drift = (t * 4) % (b * 2);
+    [0, 1].forEach(side => {
+      c.fillStyle = p[1 + side]; c.beginPath();
+      for (let i = side, x = side * s; x < w; i += 2, x += s * 2) for (let y = -s * 2 + drift; y < h + s; y += b * 2) {
+        const a = side ? s * .6 : 0, z = s * .6 - a;
+        c.moveTo(x, y + a); c.lineTo(x + s, y + z); c.lineTo(x + s, y + z + b); c.lineTo(x, y + a + b); c.closePath();
+      }
+      c.fill();
+    });
   }
 };
+// soft: page background. bold: posters and Wrapped. s: pattern size on posters
 const SCENES = {
-  home: { art: 'spin', soft: ['#a4aeff', '#b7bfff'] },
-  echo: { art: 'cafe', soft: ['#7f82f3', '#8f93f8', '#7376e6'], bold: ['#c9ceff', '#3a34a0', '#7d86f5'] },
-  ink: { art: 'moire', soft: ['#ff9c87', '#ff8f78', '#ffab98'], bold: ['#ffe1d9', '#ef4a30', '#1e1b4b'] },
-  eye: { art: 'bulge', soft: ['#ffcb4a', '#ffc233'], bold: ['#ffe7a3', '#d97706'] },
-  next: { art: 'waves', soft: ['#5ccdbb', '#4fc3b0'], bold: ['#d3f7ef', '#0f7f70'] }
+  home: { art: 'spin', soft: ['#a4aeff', '#b7bfff'], bold: ['#8f97ff', '#c9ceff'] },
+  echo: { art: 'cafe', soft: ['#7f82f3', '#8f93f8', '#7376e6'], bold: ['#c9ceff', '#3a34a0', '#7d86f5'], s: 30 },
+  ink: { art: 'moire', soft: ['#ff9c87', '#ff8f78', '#ffab98'], bold: ['#ffe1d9', '#ef4a30', '#1e1b4b'], s: 13 },
+  eye: { art: 'bulge', soft: ['#ffcb4a', '#ffc233'], bold: ['#ffe7a3', '#d97706'], s: 24 },
+  next: { art: 'waves', soft: ['#5ccdbb', '#4fc3b0'], bold: ['#d3f7ef', '#0f7f70'], s: 17 },
+  pairs: { art: 'cubes', soft: ['#ffa9d2', '#ff9bc9', '#ff8ec1'], bold: ['#ffe3f0', '#f0479a', '#8a1f5c'], s: 22 },
+  spin: { art: 'twist', soft: ['#7fceff', '#6cc4fb'], bold: ['#d8f0ff', '#0b6fb8'], s: .84 },
+  sums: { art: 'dots', soft: ['#c0e460', '#b1d94d'], bold: ['#eefac8', '#4f7d0c'], s: 21 },
+  words: { art: 'folds', soft: ['#dcafff', '#d3a0ff', '#cb94fb'], bold: ['#f3e2ff', '#a04bf0', '#5b1fa3'], s: 27 }
 };
 function paint(canvas, scene, colours, t, opt = {}) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -135,7 +184,7 @@ function paint(canvas, scene, colours, t, opt = {}) {
   ART[SCENES[scene].art](c, w, h, t, colours, opt);
 }
 const paintPosters = () => $$('canvas[data-art]').forEach(cv =>
-  paint(cv, cv.dataset.art, SCENES[cv.dataset.art].bold, 6, { dpr: Math.min(2, devicePixelRatio || 1), s: { echo: 30, ink: 13, eye: 24, next: 17 }[cv.dataset.art] }));
+  paint(cv, cv.dataset.art, SCENES[cv.dataset.art].bold, 6, { dpr: Math.min(2, devicePixelRatio || 1), s: SCENES[cv.dataset.art].s }));
 
 const bg = $('#bg');
 let scene = 'home', clock = 40, lastFrame = 0, centreY = .5;
@@ -143,7 +192,7 @@ let motion = db.motion ?? !matchMedia('(prefers-reduced-motion: reduce)').matche
 const paintBg = () => paint(bg, scene, SCENES[scene].soft, clock, { cy: centreY });
 function frame(now) {
   if (motion && !document.hidden && now - lastFrame > 32) {
-    clock += Math.min(.1, (now - lastFrame) / 1000); lastFrame = now; paintBg();
+    clock += Math.min(.1, (now - lastFrame) / 1000); lastFrame = now; hooks.frame ? hooks.frame(clock) : paintBg();
   }
   requestAnimationFrame(frame);
 }
@@ -186,7 +235,7 @@ function login() {
       <ul class="players">${db.players.map(p => `<li><button type="button" data-id="${esc(p.id)}">${badge(p.badge)}<span><b>${esc(p.name)}</b>${p.total} points</span></button></li>`).join('')}</ul>
       <button class="btn" type="button" id="new">Add a player</button>` : `
       <h1 tabindex="-1">Create your player</h1>
-      <p>Four short games for memory, focus and logic. Play one in about two minutes.</p>
+      <p>Eight short games for memory, focus, logic, shapes, numbers and words. Each takes about two minutes.</p>
       <form novalidate>
         <div><label class="f" for="name">Name</label><input id="name" type="text" maxlength="20" autocomplete="nickname" aria-describedby="nameErr"><p class="err" id="nameErr" role="alert"></p></div>
         ${badgePicker(rnd(6))}
@@ -228,6 +277,7 @@ function home() {
   app.innerHTML = `<div class="hello"><div><h1 tabindex="-1">Hello, ${esc(p.name)}</h1>
     <p>Pick a game. Each one takes about two minutes.</p></div>
     ${s ? `<p class="streak">${s}-day streak${today ? '' : '. Play today to keep it going'}</p>` : ''}</div>
+    <a class="wrapban" href="#wrapped"><canvas data-art="home" aria-hidden="true"></canvas><span class="wt">Your ${new Date().getFullYear()} Wrapped</span><span class="wb">See my story</span></a>
     <div class="posters">${Object.entries(GAMES).map(([id, g]) => `<a class="poster" href="#play-${id}" style="--c:${g.colour}">
       <canvas data-art="${id}" aria-hidden="true"></canvas>
       <div class="t"><h2>${g.name}</h2><p><b>${g.skill}.</b> ${g.blurb}</p>
@@ -382,6 +432,7 @@ function options(html, cols, onPick, pic) {
 addEventListener('keydown', e => {
   if (!run || run.paused || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, textarea, select, .drawer, dialog')) return;
   const b = $$('.opt', run.stage)[+e.key - 1];
+  if (run.onKey?.(e.key)) { e.preventDefault(); return; }
   if (b && !b.disabled) { e.preventDefault(); b.click(); }
 });
 
@@ -579,6 +630,179 @@ function playNext(g) {
   next();
 }
 
+/* ---------- Game 5: Pair Up (memory) ---------- */
+const FACES = [...BADGES.map(b => b[1]),
+  `<circle cx="50" cy="50" r="46" fill="${N}"/><path d="M62 20A32 32 0 1 0 62 80A26 26 0 1 1 62 20Z" fill="${A}"/>`,
+  `<circle cx="50" cy="50" r="46" fill="${C}"/><path d="M50 14 80 50 50 86 20 50Z" fill="#fff"/><path d="M50 32 65 50 50 68 35 50Z" fill="${N}"/>`];
+const FACE_NAMES = [...BADGES.map(b => b[0]), 'Moon', 'Diamond'];
+function playPairs(g) {
+  const sizes = [4, 6, 8]; let board = 0;
+  const next = () => {
+    if (board === sizes.length) return g.end();
+    g.round(board);
+    const n = sizes[board++], deck = shuffle(shuffle(FACES.map((_, i) => i)).slice(0, n).flatMap(i => [i, i]));
+    g.stage.innerHTML = `<div class="cards">${deck.map((_, i) => `<button class="card" type="button" aria-label="Card ${i + 1}, face down"></button>`).join('')}</div>`;
+    const cards = $$('.card', g.stage); let up = [], found = 0, misses = 0;
+    const turn = (i, on) => {
+      cards[i].classList.toggle('up', on);
+      cards[i].innerHTML = on ? `<svg viewBox="0 0 100 100" aria-hidden="true">${FACES[deck[i]]}</svg>` : '';
+      cards[i].setAttribute('aria-label', `Card ${i + 1}, ${on ? FACE_NAMES[deck[i]] : 'face down'}`);
+    };
+    const cover = () => { up.forEach(i => turn(i, false)); up = []; };
+    g.say(`Find ${n} pairs.`);
+    cards.forEach((c, i) => c.onclick = () => {
+      if (c.classList.contains('up')) return;
+      if (up.length === 2) cover();
+      turn(i, true); up.push(i);
+      if (up.length < 2) return;
+      if (deck[up[0]] !== deck[up[1]]) {
+        misses++; const now = up;
+        g.say(`No match. ${plural(n - found, 'pair')} to go.`);
+        g.later(() => { if (up === now) cover(); }, 1100);
+        return;
+      }
+      up.forEach(k => cards[k].classList.add('done')); up = []; found++; g.add(10);
+      if (found < n) { g.say(`A pair. ${n - found} to go.`, 'good'); return; }
+      const bonus = Math.max(0, n * 10 - Math.max(0, misses - n / 2) * 5);
+      g.add(bonus);
+      g.say(`All ${n} pairs, with ${misses ? `${misses} miss${misses === 1 ? '' : 'es'}` : 'no misses'}. Bonus: ${bonus} points.`, 'good');
+      g.next(next, board === sizes.length);
+    });
+  };
+  next();
+}
+
+/* ---------- Game 6: Spin Match (shapes) ---------- */
+const spun = (cells, n = 1) => { for (let i = 0; i < n; i++) cells = cells.map(([x, y]) => [-y, x]); return cells; }; // quarter turns clockwise
+const flipped = cells => cells.map(([x, y]) => [-x, y]);
+const tidy = cells => { const x0 = Math.min(...cells.map(c => c[0])), y0 = Math.min(...cells.map(c => c[1])); return cells.map(([x, y]) => [x - x0, y - y0]).sort((a, b) => a[1] - b[1] || a[0] - b[0]); };
+const shapeKey = cells => tidy(cells).join(' ');
+const fits = cells => tidy(cells).every(c => c[0] < 4 && c[1] < 4);
+const beside = (cells, [x, y]) => cells.some(([a, b]) => Math.abs(a - x) + Math.abs(b - y) === 1);
+const joined = cells => { const seen = [cells[0]]; for (let i = 0; i < seen.length; i++) cells.forEach(c => { if (!seen.includes(c) && beside([seen[i]], c)) seen.push(c); }); return seen.length === cells.length; };
+const grow = cells => { const all = cells.flatMap(([x, y]) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]).filter(([x, y]) => !cells.some(c => c[0] === x && c[1] === y)); return [...cells, pick(all)]; };
+function spinPuzzle(n) {
+  for (;;) {
+    let cells = [[0, 0]]; while (cells.length < n) cells = grow(cells);
+    const same = times(4, i => shapeKey(spun(cells, i))), mirror = times(4, i => shapeKey(spun(flipped(cells), i)));
+    // Only shapes whose mirror image and every quarter turn look different
+    if (!fits(cells) || new Set([...same, ...mirror]).size < 8) continue;
+    for (let i = 0; i < 40; i++) {
+      const cut = rnd(n), odd = grow(cells.filter((_, k) => k !== cut));
+      if (joined(odd) && fits(odd) && ![...same, ...mirror].includes(shapeKey(odd))) {
+        const turns = 1 + rnd(3), m = shuffle([0, 1, 2, 3]);
+        return { cells, turns, ans: spun(cells, turns), wrong: [spun(flipped(cells), m[0]), spun(flipped(cells), m[1]), spun(odd, rnd(4))] };
+      }
+    }
+  }
+}
+const drawShape = cells => {
+  const t = tidy(cells), s = 21, w = (Math.max(...t.map(c => c[0])) + 1) * s, h = (Math.max(...t.map(c => c[1])) + 1) * s;
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${t.map(([x, y]) => `<rect x="${50 - w / 2 + x * s}" y="${50 - h / 2 + y * s}" width="${s}" height="${s}" fill="#2f9be6" stroke="${N}" stroke-width="3.5"/>`).join('')}</svg>`;
+};
+function playSpin(g) {
+  const sizes = [4, 5, 5, 5, 6, 6, 7, 7]; let i = 0;
+  const next = () => {
+    if (i === sizes.length) return g.end();
+    g.round(i);
+    const q = spinPuzzle(sizes[i++]), opts = shuffle([q.ans, ...q.wrong]); let tries = 0;
+    g.stage.innerHTML = `<h2>Which one is this shape, turned?</h2><div class="ref">${drawShape(q.cells)}</div>`;
+    g.say('Watch out for mirror images.');
+    g.stage.append(options(opts.map(drawShape), 4, (k, b, all) => {
+      tries++;
+      const right = opts[k] === q.ans;
+      if (!right && tries === 1) { b.classList.add('wrong'); b.disabled = true; g.say('Not that one. Have another look.', 'bad'); return; }
+      all.forEach(x => x.disabled = true); all[opts.indexOf(q.ans)].classList.add('right');
+      if (right) g.add(tries === 1 ? 25 : 10); else b.classList.add('wrong');
+      $('.ref svg').style.transform = `rotate(${q.turns * 90}deg)`;
+      g.say(`${right ? 'Right. ' : 'Here it is. '}It made ${['a quarter', 'a half', 'a three-quarter'][q.turns - 1]} turn clockwise.`, right ? 'good' : '');
+      g.next(next, i === sizes.length);
+    }, true));
+  };
+  next();
+}
+
+/* ---------- Game 7: Quick Sums (numbers) ---------- */
+function playSums(g) {
+  let round = 0;
+  const next = () => {
+    if (round === 10) return g.end();
+    g.round(round);
+    const [parts, lo, hi] = round < 3 ? [2, 2, 9] : round < 8 ? [3, 2, 14] : [4, 4, 19]; round++;
+    const num = () => lo + rnd(hi - lo + 1), key = times(parts, num), target = key.reduce((a, b) => a + b);
+    const nums = shuffle([...key, ...times(6 - parts, num)]), on = new Set(); let over = false, open = true;
+    g.stage.innerHTML = `<h2>Make this number</h2><div class="target">${target}</div><p class="sum-line"></p>`;
+    const line = $('.sum-line', g.stage);
+    const tiles = options(nums.map(String), 3, (i, b) => {
+      if (!open) return;
+      on.has(i) ? on.delete(i) : on.add(i);
+      b.setAttribute('aria-pressed', on.has(i));
+      const list = [...on].map(k => nums[k]), sum = list.reduce((x, y) => x + y, 0);
+      line.textContent = list.length ? `${list.join(' + ')} = ${sum}` : 'Nothing picked yet';
+      if (sum > target) { over = true; g.say(`That is ${sum - target} too many. Tap a number to take it off.`, 'bad'); return; }
+      if (sum < target) { g.say(list.length ? `${target - sum} to go.` : ''); return; }
+      open = false; g.add(over ? 10 : 20); on.forEach(k => tiles.children[k].classList.add('right'));
+      g.say(over ? 'Got it. 10 points.' : 'Got it first time. 20 points.', 'good');
+      g.later(next, 1300);
+    });
+    line.textContent = 'Nothing picked yet';
+    [...tiles.children].forEach(b => { b.classList.add('num'); b.setAttribute('aria-pressed', false); });
+    g.stage.append(tiles);
+    g.say('Tap the numbers that add up to it.');
+  };
+  next();
+}
+
+/* ---------- Game 8: Word Twist (words) ---------- */
+// Every word here has one clear answer: no common word uses the same letters
+const WORDS = {
+  4: 'frog jump milk fish desk gift duck corn hand king book drum fork bulb tree'.split(' '),
+  5: 'music tiger happy river queen piano candy juice zebra robot storm truck beach magic pizza honey plant world jelly chess'.split(' '),
+  6: 'rocket banana monkey guitar bridge window yellow pencil puzzle spring summer rabbit butter jungle market dragon school turtle bright cookie ticket'.split(' '),
+  7: 'rainbow kitchen balloon giraffe holiday dolphin penguin blanket diamond popcorn picture morning journey village chicken captain library volcano'.split(' ')
+};
+function playWords(g) {
+  const sizes = [4, 4, 5, 5, 6, 6, 7, 7], used = []; let i = 0;
+  const next = () => {
+    if (i === sizes.length) return g.end();
+    g.round(i);
+    const word = pick(WORDS[sizes[i++]].filter(w => !used.includes(w))); used.push(word);
+    let letters; do letters = shuffle([...word]); while (letters.join('') === word);
+    let put = [], cost = 0, open = true;
+    g.stage.innerHTML = `<h2>Unscramble the word</h2><div class="slots" style="--n:${word.length}"></div><div class="letters" style="--n:${word.length}"></div><button class="btn" type="button" id="hint">Hint</button>`;
+    const slots = $('.slots', g.stage), tray = $('.letters', g.stage);
+    const draw = () => {
+      slots.innerHTML = times(word.length, k => `<button type="button" class="slot" ${put[k] === undefined ? 'disabled aria-label="Empty"' : `aria-label="Take back ${letters[put[k]]}"`}>${put[k] === undefined ? '' : letters[put[k]]}</button>`).join('');
+      tray.innerHTML = letters.map((l, k) => `<button type="button" class="btn letter" ${put.includes(k) ? 'disabled' : ''}>${l}</button>`).join('');
+      [...slots.children].forEach((b, k) => b.onclick = () => { if (open) { put.splice(k, 1); draw(); } });
+      [...tray.children].forEach((b, k) => b.onclick = () => add(k));
+    };
+    const add = k => {
+      if (!open || put.includes(k)) return;
+      put.push(k); draw();
+      if (put.length < word.length) return;
+      if (put.map(x => letters[x]).join('') !== word) { cost++; g.say('Not quite. Tap a letter above to take it back.', 'bad'); return; }
+      open = false; const pts = Math.max(5, 20 - cost * 5); g.add(pts);
+      slots.classList.add('solved'); $('#hint').disabled = true;
+      g.say(`Yes, ${word}. ${pts} points.`, 'good'); g.later(next, 1300);
+    };
+    $('#hint').onclick = () => { // keeps the letters that are already right and adds the next one
+      if (!open) return;
+      cost++; let k = 0; while (k < put.length && letters[put[k]] === word[k]) k++;
+      put = put.slice(0, k); g.say(`Letter ${k + 1} is ${word[k].toUpperCase()}.`);
+      add(letters.findIndex((l, x) => l === word[k] && !put.includes(x)));
+    };
+    g.onKey = key => {
+      if (key === 'Backspace') { if (open && put.length) { put.pop(); draw(); } return true; }
+      const k = letters.findIndex((l, x) => l === key.toLowerCase() && !put.includes(x));
+      if (k < 0) return false;
+      add(k); return true;
+    };
+    draw(); g.say('Tap the letters in order.');
+  };
+  next();
+}
+
 /* ---------- The games list. Add a new game here. ----------
    stars: scores needed for 2 and 3 stars. max: best possible score. */
 const GAMES = {
@@ -589,17 +813,25 @@ const GAMES = {
   eye: { name: 'Trick of the Eye', skill: 'Focus', colour: '#ffc93f', blurb: 'Eight illusions. Can you see what is really there?', rounds: 8, max: 200, stars: [100, 150], play: playEye, keys: '1 to 3',
     rules: ['Look at each picture and answer the question.', 'Sometimes the two things match. Sometimes one really is bigger.', 'After you answer, the trick fades away so you can check.'] },
   next: { name: 'What’s Next', skill: 'Logic', colour: '#4fc9b6', blurb: 'Spot the pattern and finish the row.', rounds: 8, max: 160, stars: [100, 140], play: playNext, keys: '1 to 4',
-    rules: ['Work out how the row changes from one tile to the next.', 'Pick the tile that comes next. Take the time you need.', 'You get two tries: 20 points for the first, 10 for the second.'] }
+    rules: ['Work out how the row changes from one tile to the next.', 'Pick the tile that comes next. Take the time you need.', 'You get two tries: 20 points for the first, 10 for the second.'] },
+  pairs: { name: 'Pair Up', skill: 'Memory', colour: '#ff98c9', blurb: 'Turn over two cards at a time and find the pairs.', rounds: 3, max: 360, stars: [220, 310], play: playPairs,
+    rules: ['Turn over two cards. If they match, they stay up.', 'Remember where each picture was.', 'There are three boards. Fewer misses earn a bigger bonus.'] },
+  spin: { name: 'Spin Match', skill: 'Shapes', colour: '#6fc6fb', blurb: 'One of these is the same shape, turned around. Which?', rounds: 8, max: 200, stars: [110, 165], play: playSpin, keys: '1 to 4',
+    rules: ['Turn the shape around in your mind.', 'Pick the copy that matches. The others are mirror images or have a block out of place.', 'You get two tries: 25 points for the first, 10 for the second.'] },
+  sums: { name: 'Quick Sums', skill: 'Numbers', colour: '#b8dd57', blurb: 'Pick the numbers that add up to the target.', rounds: 10, max: 200, stars: [140, 180], play: playSums, keys: '1 to 6',
+    rules: ['Tap numbers until they add up to the target.', 'Tap a number again to take it off.', 'Never go over and you earn 20 points. Go over and fix it, and you earn 10.'] },
+  words: { name: 'Word Twist', skill: 'Words', colour: '#d3a3ff', blurb: 'The letters got mixed up. Put the word back together.', rounds: 8, max: 160, stars: [100, 140], play: playWords, keys: 'the letters',
+    rules: ['Tap the letters in the right order to make a word.', 'Tap a letter in the answer to take it back.', 'Each word is worth 20 points, less 5 for each hint or wrong try.'] }
 };
 
 /* ---------- Moving between screens ---------- */
 const go = h => { if (location.hash === '#' + h) show(); else location.hash = h; };
 function show() {
-  stopRun();
+  stopRun(); $('#story').close();
   let h = location.hash.slice(1);
   if (!me()) h = 'login'; else if (h === 'login' || !h) h = 'games';
   const game = h.startsWith('play-') && GAMES[h.slice(5)] ? h.slice(5) : '';
-  const screen = game ? () => play(game) : { login, scores, player }[h] || home;
+  const screen = game ? () => play(game) : { login, scores, player, wrapped: () => window.drawWrapped() }[h] || home;
   screen();
   $('#nav').hidden = $('.brand').hidden = h === 'login';
   $$('#nav a').forEach(a => { const on = a.hash === '#' + h || (a.hash === '#games' && (game || screen === home)); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
@@ -618,7 +850,8 @@ addEventListener('storage', e => { if (e.key === KEY && e.newValue && !run) { tr
 window.MentalMax = {
   $, $$, esc, badge, GAMES, hooks, go, plural, ensurePlayer,
   player: me,
-  session: () => run,
+  session: () => run, paint, SCENES, dayKey,
+  motion: () => motion, clock: () => clock,
   // Opens a shared round. m: { n, game, seed, startsAt } with startsAt on the performance.now() clock
   startMatch(m) { match = m; go('play-' + m.game); },
   endRun(why) { if (run && run.end) run.end(why); else if (run) { const r = run; stopRun(true); start(r.id, r.match); run.end(why); } },

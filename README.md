@@ -1,8 +1,8 @@
 # Mental Max
 
-Four short brain games with player profiles, scores, sign in, multiplayer rooms, a timer and live chat.
+Eight short brain games with player profiles, scores, Wrapped (a year in review), sign in, multiplayer rooms, a timer and live chat.
 
-The games, scores and solo timer work without any setup: open `index.html`. Sign in, Multiplayer and Live chat need a free Firebase project.
+The games, scores, Wrapped and solo timer work without any setup: open `index.html`. Sign in, Multiplayer and Live chat need a free Firebase project.
 
 ## Set up Firebase
 
@@ -28,18 +28,20 @@ The values in `firebase-config.js` are not secret and can be in a public reposit
 
 - `index.html`: page shell, the four feature buttons and their panels
 - `style.css`: all styling; colours are at the top in `:root`
-- `app.js`: player profiles, backgrounds, screens and the four games
+- `app.js`: player profiles, backgrounds, screens and the eight games
+- `wrapped.js`: the Wrapped story and the picture to share
 - `features.js`: sign in, multiplayer, timer and chat
 - `firebase-config.js`: your Firebase config
 - `database.rules.json`: security rules
 - `firebase.json`: settings for `firebase deploy`
 - `assets/`: logo and fonts
 
-To add a game, write a `play` function and add an entry to `GAMES` near the end of `app.js`, plus a background in `SCENES`. Use `rnd`, `pick` and `shuffle` for anything random, so everyone in a room gets the same questions.
+To add a game, write a `play` function and add an entry to `GAMES` near the end of `app.js`, plus a background in `SCENES` and story colours in `STORY` (`wrapped.js`). A new skill also needs a title in `TYPES` (`wrapped.js`). Use `rnd`, `pick` and `shuffle` for anything random, so everyone in a room gets the same questions.
 
 ## Good to know
 
 - Player profiles and best scores stay in the browser (`localStorage`, key `mentalmax.v1`). They are not copied to Firebase.
 - The last player to leave a room deletes it, chat included. If everyone closes the page without leaving, the room stays in the database. Delete old ones under `rooms` in the console.
+- Wrapped uses the last 1,500 games saved in the browser. **Save picture** shows when the app runs from its own web address.
 - The free plan allows 100 connections to the database at once.
 - Scores are counted in each player's browser, so a determined player could fake their own score. Nobody can change another player's.

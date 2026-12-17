@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mental Max</title>
-<meta name="claude:search" content="Mental Max is a gentle brain training web app with four short games: Tile Echo (memory), Ink or Word (focus, a Stroop test), Trick of the Eye (optical illusions) and What's Next (logic sequences). Players pick a profile, play, and track best scores, stars and a day streak. It has slowly moving op-art colour backgrounds with a motion switch. Bottom buttons open sign in, multiplayer rooms, a countdown timer and live chat, which run on the owner's own Firebase project.">
+<meta name="claude:search" content="Mental Max is a gentle brain training web app with eight short games for memory, focus, logic, shapes, numbers and words, such as pairs, optical illusions, mental rotation and anagrams. It tracks scores, stars and a day streak, and has Wrapped, a year in review story like Spotify Wrapped. Op-art backgrounds move slowly, with a motion switch. Bottom buttons open sign in, multiplayer, a timer and live chat, which need the owner's own Firebase project.">
 <meta name="theme-color" content="#a9b3ff">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -16,6 +16,7 @@
   <nav id="nav" aria-label="Main">
     <a href="#games">Games</a>
     <a href="#scores">Scores</a>
+    <a href="#wrapped">Wrapped</a>
     <a href="#player">Profile</a>
   </nav>
   <button id="motion" class="switch" type="button" role="switch" aria-checked="true"><span class="track"><i></i></span><span>Motion</span></button>
@@ -48,6 +49,14 @@
 </section>
 <p id="toast" role="status" hidden></p>
 
+<!-- Wrapped: the full-screen story -->
+<dialog id="story" aria-label="Your Wrapped">
+  <canvas id="storyBg" aria-hidden="true"></canvas>
+  <div class="stop"><div class="segs" aria-hidden="true"></div><button type="button" class="close" id="storyClose">Close</button></div>
+  <div id="slide" aria-live="polite"></div>
+  <div class="snav"><button type="button" class="btn" id="storyBack">Back</button><button type="button" class="btn main" id="storyNext">Next</button></div>
+</dialog>
+
 <dialog id="confirm" aria-labelledby="cTitle">
   <h2 id="cTitle"></h2>
   <p id="cText"></p>
@@ -58,6 +67,7 @@
 </dialog>
 
 <noscript><p style="padding:40px">Mental Max needs JavaScript turned on to run.</p></noscript>
+<script src="wrapped.js"></script>
 <script src="app.js"></script>
 <script src="firebase-config.js"></script>
 <script src="features.js"></script>
