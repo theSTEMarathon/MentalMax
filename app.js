@@ -264,6 +264,17 @@ addEventListener('scroll', () => {
   drifting = true; requestAnimationFrame(() => { drifting = false; drift(); if (!hooks.frame) paintBg(); });
 }, { passive: true });
 
+/* ---------- NotMadMax, the mascot ---------- */
+// A calm brain who cheers people on and never scolds. say: what he says in his speech bubble
+const mascot = (say = '', cls = '') => `<div class="max ${cls}"><svg viewBox="0 0 400 400" aria-hidden="true"><g stroke="#1e1b4b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><path d="M165 300 L160 352 M240 300 L246 352" fill="none"/><ellipse cx="150" cy="358" rx="26" ry="13" fill="#1e1b4b"/><ellipse cx="256" cy="358" rx="26" ry="13" fill="#1e1b4b"/><path d="M330 205 Q372 182 368 138" fill="none"/><circle cx="368" cy="128" r="17" fill="#8f97ff"/><path d="M78 225 Q44 246 52 284" fill="none"/><circle cx="54" cy="292" r="17" fill="#8f97ff"/><path d="M118 268 C62 270 46 206 84 182 C66 128 120 86 166 104 C186 58 256 58 278 104 C330 92 366 140 344 184 C378 212 356 276 304 272 C284 304 226 310 204 284 C178 310 128 304 118 268 Z" fill="#8f97ff"/><path d="M204 104 C192 140 218 156 204 196 M128 150 C148 138 168 160 156 182 M280 142 C258 138 252 162 268 180 M110 222 C126 212 140 224 136 238 M300 218 C282 214 278 230 288 240 M204 236 C196 256 214 270 204 284" fill="none" stroke-width="6"/><path d="M66 150 Q208 112 352 150 L350 184 Q208 148 68 184 Z" fill="#fbbf24"/><path d="M350 160 L392 140 L382 170 L394 194 L350 180 Z" fill="#d97706"/><circle cx="168" cy="214" r="25" fill="#fff"/><circle cx="246" cy="214" r="25" fill="#fff"/></g><circle cx="172" cy="218" r="11" fill="#1e1b4b"/><circle cx="250" cy="218" r="11" fill="#1e1b4b"/><circle cx="176" cy="213" r="4" fill="#fff"/><circle cx="254" cy="213" r="4" fill="#fff"/><path d="M184 252 Q208 272 232 252" fill="none" stroke="#1e1b4b" stroke-width="8" stroke-linecap="round"/><ellipse cx="140" cy="246" rx="14" ry="8" fill="#ff98c9"/><ellipse cx="276" cy="246" rx="14" ry="8" fill="#ff98c9"/><path d="M300 70 L308 92 L330 100 L308 108 L300 130 L292 108 L270 100 L292 92 Z" fill="#fbbf24" stroke="#1e1b4b" stroke-width="5" stroke-linejoin="round"/><path d="M78 60 L83 75 L98 80 L83 85 L78 100 L73 85 L58 80 L73 75 Z" fill="#fbbf24" stroke="#1e1b4b" stroke-width="4" stroke-linejoin="round"/></svg>${say ? `<p class="bubble"><b>NotMadMax</b>${say}</p>` : ''}</div>`;
+function maxSays(stars, best, first) {
+  if (best) return pick(['A new best! I knew you had it.', 'New best score. Your brain is on fire, in a good way.']);
+  if (first) return 'Your first score here. Now you have something to beat.';
+  return stars === 3 ? pick(['Brilliant round. Three stars!', 'Top marks. Stay cool, champion.'])
+    : stars === 2 ? pick(['Nice work. Your brain is warming up.', 'Good round. One more star is close.'])
+    : pick(['Every round trains your brain. Try once more?', 'No stress. Slow down and you will get there.']);
+}
+
 /* ---------- Screens ---------- */
 const star = on => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.1L12 17.9l-6.3 3.5L7 14.3l-5.2-5 7.1-.9z" fill="${on ? A : '#e4e6f7'}" stroke="${N}" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
 const saveNote = () => canSave ? 'Scores are saved in this browser on this device.' : 'This browser is blocking storage, so scores will be lost when you close the page.';
@@ -273,6 +284,7 @@ function login() {
   const list = db.players.length && !adding;
   app.innerHTML = `<section class="login">
     <img src="assets/logo.webp" alt="Mental Max" width="1100" height="441">
+    ${mascot(list ? 'Welcome back! Pick your player.' : 'Hi, I’m NotMadMax. Let’s warm up your brain.', 'wide')}
     <div class="panel">${list ? `
       <h1 tabindex="-1">Who's playing?</h1>
       <ul class="players">${db.players.map(p => `<li><button type="button" data-id="${esc(p.id)}">${badge(p.badge)}<span><b>${esc(p.name)}</b>${p.total} points</span></button></li>`).join('')}</ul>
@@ -320,7 +332,7 @@ function enter(id) { db.current = id; save(); arrive(); }
 const best = (p, id) => EXTRA[id] ? p.made.find(c => 'c-' + c.id === id).best : p.best[id];
 function home() {
   const p = me(), s = streak(p), today = p.days.includes(dayKey());
-  app.innerHTML = `<div class="hello"><h1 tabindex="-1" aria-label="Hello, ${esc(p.name)}"><span class="hi">Hello,</span><span class="mega" data-t="${esc(p.name)}" style="--fs:min(132px,${Math.round(2000 / p.name.length)}px,${Math.round(150 / p.name.length)}vw)"><span>${esc(p.name)}</span></span></h1>
+  app.innerHTML = `<div class="hello">${mascot('', 'hero')}<h1 tabindex="-1" aria-label="Hello, ${esc(p.name)}"><span class="hi">Hello,</span><span class="mega" data-t="${esc(p.name)}" style="--fs:min(132px,${Math.round(2000 / p.name.length)}px,${Math.round(150 / p.name.length)}vw)"><span>${esc(p.name)}</span></span></h1>
     <p class="rib">Pick a game. Each takes about two minutes</p>
     ${s ? `<p class="streak">${s}-day streak${today ? '' : '. Play today to keep it going'}</p>` : ''}</div>
     <div class="banners"><a class="wrapban" href="#wrapped"><canvas data-art="home" data-drift aria-hidden="true"></canvas><span class="wt">Your ${new Date().getFullYear()} Wrapped</span><span class="wb">See my story</span></a>
@@ -332,12 +344,51 @@ function home() {
   paintPosters();
 }
 
+/* ---------- Skill hexagon on the Scores page ----------
+   Each skill's stat is the average of its last 5 games, as a percentage of the best possible score */
+const SKILLS = ['Memory', 'Focus', 'Logic', 'Shapes', 'Numbers', 'Words'];
+const grade = v => v === null ? '–' : v >= 90 ? 'S' : v >= 75 ? 'A' : v >= 60 ? 'B' : v >= 45 ? 'C' : v >= 30 ? 'D' : 'E';
+function skillStats(p) {
+  return SKILLS.map(name => {
+    const ids = Object.keys(GAMES).filter(id => GAMES[id].skill === name);
+    const last = p.plays.filter(x => ids.includes(x.game)).slice(-5);
+    const v = last.length ? Math.round(last.reduce((a, x) => a + Math.min(1, x.score / GAMES[x.game].max), 0) / last.length * 100) : null;
+    const next = ids.sort((a, b) => (p.count[a] || 0) - (p.count[b] || 0))[0]; // the game of this skill played least
+    return { name, v, g: grade(v), n: last.length, next };
+  });
+}
+function radar(stats) {
+  const C = 260, M = 250, R = 165, at = (i, k) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [C + Math.cos(a) * R * k, M + Math.sin(a) * R * k]; };
+  const ring = k => stats.map((_, i) => at(i, k).map(n => n.toFixed(1)).join(',')).join(' ');
+  const pts = stats.map((s, i) => at(i, Math.max(.04, (s.v || 0) / 100)));
+  return `<svg class="radar" viewBox="0 0 520 500" role="img" aria-label="Skill hexagon. ${stats.map(s => `${s.name} ${s.v ?? 'not played'}${s.v === null ? '' : `, grade ${s.g}`}`).join('. ')}.">
+    ${[.2, .4, .6, .8].map(k => `<polygon points="${ring(k)}" class="ring"/>`).join('')}
+    ${stats.map((_, i) => `<line x1="${C}" y1="${M}" x2="${at(i, 1)[0].toFixed(1)}" y2="${at(i, 1)[1].toFixed(1)}" class="spoke"/>`).join('')}
+    <polygon points="${ring(1)}" class="edge"/>
+    <g class="shape"><polygon points="${pts.map(q => q.map(n => n.toFixed(1)).join(',')).join(' ')}"/>
+    ${pts.map(([x, y], i) => stats[i].v === null ? '' : `<g class="pt"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="22" class="hit"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="7"/><title>${stats[i].name}: ${stats[i].v === null ? 'not played yet' : `${stats[i].v} (${stats[i].g}), from your last ${plural(stats[i].n, 'game')}`}</title></g>`).join('')}</g>
+    ${stats.map((s, i) => { const [x, y] = at(i, 1.25), side = x < C - 20 ? 'end' : x > C + 20 ? 'start' : 'middle', dx = side === 'end' ? 18 : side === 'start' ? -18 : 0;
+      return `<g class="lab"><text x="${x.toFixed(1)}" y="${(y + 2).toFixed(1)}" text-anchor="middle">${s.name}</text><rect x="${(x - 20).toFixed(1)}" y="${(y + 10).toFixed(1)}" width="40" height="36" rx="5" class="g-${s.g === '–' ? 'none' : s.g}"/><text x="${x.toFixed(1)}" y="${(y + 38).toFixed(1)}" text-anchor="middle" class="gl">${s.g}</text></g>`; }).join('')}
+  </svg>`;
+}
+function statsPanel(p) {
+  const stats = skillStats(p), played = stats.filter(s => s.v !== null), all = Math.round(stats.reduce((a, s) => a + (s.v || 0), 0) / 6);
+  const top = [...played].sort((a, b) => b.v - a.v)[0], weak = [...stats].sort((a, b) => (a.v ?? -1) - (b.v ?? -1))[0];
+  return `<section class="panel stats"><div class="radarbox">${radar(stats)}</div>
+    <div class="statside"><h2>Your stats</h2>
+      <div class="rank"><span class="mega" data-t="${grade(all)}"><span>${grade(all)}</span></span><p><b>Overall rank</b>${all} out of 100${played.length < 6 ? `. Untried skills count as 0` : ''}</p></div>
+      <ul class="skilllist">${stats.map(s => `<li><span>${s.name}</span><b>${s.v ?? '–'}</b><i class="g-${s.g === '–' ? 'none' : s.g}">${s.g}</i></li>`).join('')}</ul>
+      ${top ? `<p>Strongest: <b>${top.name}</b>. ${weak !== top ? `Train next: <b>${weak.name}</b>.` : ''}</p>` : ''}
+      ${weak !== top ? `<a class="btn main" href="#play-${weak.next}">Train ${weak.name}: ${GAMES[weak.next].name}</a>` : ''}
+      <p class="note">Each stat is your average over your last 5 games of that skill.</p></div></section>`;
+}
 function scores() {
   const p = me(), n = Object.values(p.count).reduce((a, b) => a + b, 0);
   const when = t => dayKey(new Date(t)) === dayKey() ? 'Today' : new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   app.innerHTML = `<h1 tabindex="-1">${esc(p.name)}'s scores</h1>` + (!n ? `
     <div class="panel empty" style="margin-top:22px"><p>No scores yet. Finish a game and your score, stars and best will show up here.</p><a class="btn main" href="#games">Pick a game</a></div>` : `
     <div class="sum"><div><b>${p.total}</b>points</div><div><b>${n}</b>${n === 1 ? 'game' : 'games'} played</div><div><b>${streak(p)}</b>day streak</div></div>
+    ${statsPanel(p)}
     <div class="panel track-list">${Object.entries(GAMES).map(([id, g]) => {
       const h = p.plays.filter(x => x.game === id).slice(-12);
       return `<div class="g" style="--c:${g.colour}"><h3>${g.name}</h3>
@@ -463,6 +514,7 @@ function result(id, score, m, why) {
   $('.pts').hidden = true; $('.quit').textContent = 'Back';
   $('#body').innerHTML = `<div class="stage result">
     ${why ? `<p class="tag">${esc(why)}</p>` : ''}
+    ${mascot(maxSays(stars, r.isBest, r.before === undefined), 'wide')}
     <div class="stars" role="img" aria-label="${stars} of 3 stars">${[1, 2, 3].map(i => star(i <= stars)).join('')}</div>
     <div><div class="big">${score}</div><p>out of ${g.max} points. ${line}</p></div>
     ${r.isBest ? '<p class="tag">New best score</p>' : ''}

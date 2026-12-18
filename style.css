@@ -331,3 +331,37 @@ textarea{width:100%;border:3px solid var(--ink);border-radius:5px;padding:10px 1
 .shared{display:grid;gap:16px;justify-items:center;text-align:center}.shared canvas{width:100%;height:200px;border:3px solid var(--ink);border-radius:4px}.shared h1{overflow-wrap:anywhere}
 #shareBox{width:440px}#shareBody{display:grid;gap:14px;margin-top:16px}#shareBody p{margin:0}#shareBody .err:empty{display:none}
 #shareBody .code b{font-size:clamp(32px,10vw,42px);letter-spacing:.06em}
+
+/* ---------- Skill hexagon (Scores) ---------- */
+.stats{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:10px 34px;align-items:center;margin-bottom:26px}
+.radarbox{background:repeating-conic-gradient(#eceeff 0 15deg,#f6f7ff 0 30deg);border:3px solid var(--ink);border-radius:6px}
+.radar{width:100%;height:auto;overflow:visible}
+.radar .ring{fill:none;stroke:#c3c7ea;stroke-width:2}.radar .spoke{stroke:#c3c7ea;stroke-width:2}.radar .edge{fill:none;stroke:var(--ink);stroke-width:3}
+.radar .shape{transform-box:view-box;transform-origin:260px 250px;animation:grow .9s cubic-bezier(.2,.9,.3,1.15) both}
+.radar .shape>polygon{fill:#4f46c859;stroke:var(--indigo);stroke-width:4;stroke-linejoin:round}
+.radar .pt circle{fill:var(--amber);stroke:var(--ink);stroke-width:3}.radar .pt .hit{fill:transparent;stroke:none}
+.radar .pt:hover circle:not(.hit){r:10}
+.radar text{font:24px Anton,Impact,sans-serif;fill:var(--ink)}.radar .gl{font-size:27px}
+.radar rect{stroke:var(--ink);stroke-width:2.5}
+.g-S{fill:#fbbf24;background:#fbbf24}.g-A{fill:#bff0e6;background:#bff0e6}.g-B{fill:#c9ceff;background:#c9ceff}.g-C{fill:#ffe0d7;background:#ffe0d7}.g-D,.g-E{fill:#eceeff;background:#eceeff}.g-none{fill:#fff;background:#fff}
+@keyframes grow{from{transform:scale(0);opacity:0}}
+.statside{display:grid;gap:16px;justify-items:start}
+.rank{display:flex;align-items:center;gap:18px}.rank .mega{--fs:96px}.rank p b{display:block;font-family:var(--title);font-weight:400;font-size:24px}
+.skilllist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px;width:100%}
+.skilllist li{display:flex;align-items:center;gap:10px;border-bottom:2px solid #e3e5f7;padding:4px 0}
+.skilllist span{flex:1}.skilllist b{font-variant-numeric:tabular-nums}
+.skilllist i{font:normal 18px/1 var(--title);width:30px;height:30px;display:grid;place-items:center;border:2px solid var(--ink);border-radius:5px}
+@media(max-width:760px){.stats{grid-template-columns:1fr}.rank .mega{--fs:80px}}
+
+/* ---------- NotMadMax ---------- */
+.max{display:flex;align-items:center;gap:14px}
+.max svg{width:110px;flex:none;animation:bob 3.2s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-6px) rotate(-2deg)}}
+.bubble{position:relative;background:var(--paper);border:3px solid var(--ink);border-radius:14px;padding:10px 16px;max-width:300px;text-align:left;font-size:17px;line-height:1.35;box-shadow:4px 4px 0 var(--ink)}
+.bubble b{display:block;font:400 16px var(--title);letter-spacing:.02em;color:var(--indigo)}
+.bubble::before{content:"";position:absolute;left:-13px;top:calc(50% - 10px);border:10px solid transparent;border-right:12px solid var(--ink);border-left:0}
+.login .max{background:#ffffffcc;border:3px solid var(--ink);border-radius:60px 14px 14px 60px;padding:4px 18px 4px 4px}
+.login .max .bubble{border:0;box-shadow:none;background:none;padding:6px 0}.login .max .bubble::before{display:none}
+.hello .max.hero{margin-bottom:-18px}.hello .max.hero svg{width:clamp(96px,10vw,140px)}
+@media(max-width:760px){.max svg{width:84px}.bubble{font-size:16px}}
+@media (prefers-reduced-motion:reduce){.max svg{animation:none}}
