@@ -509,7 +509,8 @@ function start(id, m) {
 }
 function result(id, score, m, why) {
   const g = gameOf(id), stars = score >= g.stars[1] ? 3 : score >= g.stars[0] ? 2 : 1;
-  const r = g.custom ? addMadePlay(id, score) : addPlay(id, score, stars), ids = Object.keys(GAMES), nextId = ids[(ids.indexOf(id) + 1) % ids.length];
+  const r = g.custom ? addMadePlay(id, score) : addPlay(id, score, stars); hooks.played?.();
+  const ids = Object.keys(GAMES), nextId = ids[(ids.indexOf(id) + 1) % ids.length];
   const line = r.before === undefined ? 'Your first score for this game.' : r.isBest ? `Up from ${r.before}.` : score === r.before ? 'Level with your best.' : `Your best is ${r.before}.`;
   $('.pts').hidden = true; $('.quit').textContent = 'Back';
   $('#body').innerHTML = `<div class="stage result">
@@ -941,7 +942,7 @@ function show() {
   Object.keys(EXTRA).forEach(k => { if (k !== 'room') delete EXTRA[k]; });
   (me()?.made || []).forEach(c => { EXTRA['c-' + c.id] = window.buildGame(c, 'c-' + c.id); });
   const game = h.startsWith('play-') && gameOf(h.slice(5)) ? h.slice(5) : '', sent = /^game-[A-Z2-9]{8}$/.test(h) && h.slice(5);
-  const screen = game ? () => play(game) : sent ? () => window.drawShared(sent) : { mygames: () => window.drawMine(), make: () => window.drawMake(), login, scores, player, wrapped: () => window.drawWrapped() }[h] || home;
+  const screen = game ? () => play(game) : sent ? () => window.drawShared(sent) : { mygames: () => window.drawMine(), make: () => window.drawMake(), admin: () => window.drawAdmin(), login, scores, player, wrapped: () => window.drawWrapped() }[h] || home;
   screen();
   $('#nav').hidden = $('.brand').hidden = h === 'login';
   $$('#nav a').forEach(a => { const on = a.hash === '#' + h || (a.hash === '#games' && (game || sent || screen === home || h === 'mygames' || h === 'make')); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });

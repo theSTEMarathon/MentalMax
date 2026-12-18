@@ -14,6 +14,7 @@ The games, scores, Wrapped, making games and solo timer work without any setup: 
 6. **Publish the rules.** Do this again whenever `database.rules.json` changes. Open Realtime Database > Rules, delete what is there, paste all of `database.rules.json`, and choose Publish.
 7. **Allow your web address.** Open Authentication > Settings > Authorized domains. Add the domain you will host on, such as `yourname.github.io`, and `localhost` for testing. Type the domain only, without `https://` or a path.
 8. **Optional: the verification email.** Open Authentication > Templates > Email address verification to change the sender name and wording. The free plan sends up to 1,000 of these a day.
+9. **Make yourself an admin.** Sign in to the app once, then open Authentication > Users in Firebase and copy your User UID. In Realtime Database > Data, add a child `admins` to the root, then under it a child named your UID with the value `true` (a boolean, not text). Reload the app and an **Admin** tab appears. Do the same for anyone else who should see the dashboard.
 
 ## Run it
 
@@ -32,6 +33,7 @@ The values in `firebase-config.js` are not secret and can be in a public reposit
 - `app.js`: player profiles, backgrounds, screens and the eight games
 - `wrapped.js`: the Wrapped story and the picture to share
 - `features.js`: sign in, multiplayer, timer and chat
+- `admin.js`: the admin dashboard (players, rooms, shared games)
 - `maker.js`: the game maker, My games and shared games
 - `firebase-config.js`: your Firebase config
 - `database.rules.json`: security rules
@@ -44,6 +46,7 @@ To add a game, write a `play` function and add an entry to `GAMES` near the end 
 
 - Multiplayer, chat and sharing need a verified email. Email sign-ups get a link to click; Google accounts are verified already. The database rules check this too.
 - Games that players make are saved in their browser. Sharing one copies it to `games/CODE` in the database. Anyone with the link can play it without signing in, and only its maker can change or delete it. To take one down yourself, delete its code under `games` in the console.
+- The admin dashboard counts only players who sign in. Each signed-in player saves a small summary to `users/UID` (name, when they joined and were last seen, games played, points). It holds no email address. Admins can close any room and take down any shared game, but cannot edit them.
 - Made games keep their own best score. They do not add to points or Wrapped.
 - Player profiles and best scores stay in the browser (`localStorage`, key `mentalmax.v1`). They are not copied to Firebase.
 - The last player to leave a room deletes it, chat included. If everyone closes the page without leaving, the room stays in the database. Delete old ones under `rooms` in the console.

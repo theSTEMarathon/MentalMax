@@ -2,14 +2,35 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "admins": {
+      // Admins are added by hand in the Firebase console. Each account can only check itself.
+      "$uid": { ".read": "auth != null && auth.uid === $uid" }
+    },
+    "users": {
+      // One small summary per signed-in player. Only admins can list them.
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['name', 'joined', 'seen', 'games', 'points'])",
+        "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },
+        "joined": { ".validate": "newData.val() === data.val() || (!data.exists() && newData.val() === now)" },
+        "seen": { ".validate": "newData.val() === now" },
+        "games": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000" },
+        "points": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100000000" },
+        "$other": { ".validate": false }
+      }
+    },
     "rooms": {
+      // Admins can see every room and close any of them
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
       "$code": {
         // Only members can read anything in a room
         ".read": "auth != null && data.child('state/members').child(auth.uid).exists()",
         // Create: you must be the host and a member. A code can be reused a day after its room was made.
         // Delete: host only.
         // Making or joining a room and chatting need a verified email.
-        ".write": "auth != null && ((newData.exists() && auth.token.email_verified === true && (!data.exists() || data.child('state/meta/createdAt').val() < now - 86400000) && newData.child('state/meta/host').val() === auth.uid && newData.child('state/members').child(auth.uid).exists() && newData.child('state/meta/createdAt').val() === now && !newData.child('chat').exists()) || (!newData.exists() && data.child('state/meta/host').val() === auth.uid))",
+        ".write": "auth != null && ((newData.exists() && auth.token.email_verified === true && (!data.exists() || data.child('state/meta/createdAt').val() < now - 86400000) && newData.child('state/meta/host').val() === auth.uid && newData.child('state/members').child(auth.uid).exists() && newData.child('state/meta/createdAt').val() === now && !newData.child('chat').exists()) || (!newData.exists() && (data.child('state/meta/host').val() === auth.uid || root.child('admins').child(auth.uid).val() === true)))",
         ".validate": "$code.matches(/^[A-HJ-NP-Z2-9]{6}$/)",
         "state": {
           "meta": {
@@ -83,11 +104,13 @@
       }
     },
     "games": {
+      // Admins can list shared games and take any of them down
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
       "$game": {
         // Games that players share. Anyone with the code can read one, but nobody can list them all.
         ".read": true,
         // Only a player with a verified email can share, and only the owner can change or delete
-        ".write": "auth != null && auth.token.email_verified === true && (!data.exists() || data.child('owner').val() === auth.uid) && (!newData.exists() || newData.child('owner').val() === auth.uid)",
+        ".write": "auth != null && ((auth.token.email_verified === true && (!data.exists() || data.child('owner').val() === auth.uid) && (!newData.exists() || newData.child('owner').val() === auth.uid)) || (!newData.exists() && root.child('admins').child(auth.uid).val() === true))",
         ".validate": "$game.matches(/^[A-HJ-NP-Z2-9]{8}$/) && newData.hasChildren(['owner', 'by', 'title', 'type', 'art', 'items', 'at'])",
         "owner": { ".validate": "newData.val() === auth.uid" },
         "by": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 20" },

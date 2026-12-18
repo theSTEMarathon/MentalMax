@@ -365,3 +365,31 @@ textarea{width:100%;border:3px solid var(--ink);border-radius:5px;padding:10px 1
 .hello .max.hero{margin-bottom:-18px}.hello .max.hero svg{width:clamp(96px,10vw,140px)}
 @media(max-width:760px){.max svg{width:84px}.bubble{font-size:16px}}
 @media (prefers-reduced-motion:reduce){.max svg{animation:none}}
+
+/* ---------- Footer ---------- */
+main{padding-bottom:40px}
+#foot{display:flex;align-items:center;justify-content:center;gap:16px;padding:22px 20px 110px;border-top:3px solid var(--ink);background:var(--paper)}
+#foot img{width:120px;height:auto}#foot p{font:400 20px var(--title);letter-spacing:.03em}
+@media(max-width:760px){#foot{padding-bottom:calc(96px + env(safe-area-inset-bottom))}}
+
+/* ---------- Admin dashboard ---------- */
+.admin{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}.admin h2{font-size:26px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.fig{background:var(--ink);color:#fff;border-radius:6px;padding:18px 20px;display:grid;gap:2px}
+.fig b{font:400 50px/1.1 var(--title);color:var(--amber)}.fig span{font-weight:700}.fig i{font-style:normal;font-size:15px;color:#cfd2f6}
+.adm-chart{display:grid;gap:14px}
+.adm-bars{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:6px;height:180px;align-items:end}
+.adm-bars div{display:grid;grid-template-rows:auto 1fr auto;height:100%;text-align:center;gap:4px}
+.adm-bars span{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.adm-bars i{align-self:end;background:var(--indigo);border-radius:4px 4px 0 0;min-height:0}
+.adm-bars small{font-size:13px;height:18px}
+.adm-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.admin .panel{display:grid;gap:12px;align-content:start}
+.adm-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.admin table{width:100%;border-collapse:collapse;font-size:16px}.admin th{text-align:left;font-size:14px;padding:6px}
+.admin td{padding:8px 6px;border-top:1px solid #d9dbef;vertical-align:middle}.admin .r{text-align:right}.admin small{color:#4a4878}
+.admin .acts{display:flex;gap:6px;justify-content:flex-end}
+.btn.small{font-size:16px;min-height:40px;padding:4px 12px;box-shadow:2px 2px 0 var(--ink)}
+.scroll{overflow-x:auto}
+@media(max-width:900px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.adm-two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.fig b{font-size:38px}.adm-bars small{font-size:11px}#nav.admin-on a{font-size:15px;padding:8px 2px}}

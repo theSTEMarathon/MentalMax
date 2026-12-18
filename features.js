@@ -10,7 +10,9 @@
    rooms/CODE/state/timer     { length, left, endsAt, state }             host writes
    rooms/CODE/state/progress  uid: { n, score, step, done }               each player writes their own
    rooms/CODE/chat            id: { uid, name, text, at }
-   games/CODE                 { owner, by, title, about, type, art, items, at }   shared games, only the owner writes */
+   games/CODE                 { owner, by, title, about, type, art, items, at }   shared games, only the owner writes
+   users/UID                  { name, joined, seen, games, points }   each signed-in player's summary, for the admin dashboard
+   admins/UID                 true   added by hand in the Firebase console; only these accounts see the dashboard */
 {
 'use strict';
 const { $, $$, esc, badge, GAMES, hooks, plural } = MentalMax, MM = MentalMax;
@@ -475,6 +477,24 @@ const plain = h => Object.assign(document.createElement('p'), { innerHTML: h }).
 const say = text => Object.assign(new Error(text), { shown: true });
 MM.toast = toast;
 hooks.me = uid;
+
+/* ---------- 6. Player records and admin access ---------- */
+// Each signed-in player keeps a small summary, so the admin dashboard can count players and games
+async function saveRecord() {
+  if (!user) return;
+  const p = MM.player(), ref = D.ref(db, 'users/' + uid()), games = p ? p.plays.length : 0, points = p ? p.total : 0;
+  const now = { name: myName(), seen: D.serverTimestamp(), games, points };
+  try { if ((await D.get(ref)).exists()) await D.update(ref, now); else await D.set(ref, { ...now, joined: D.serverTimestamp() }); } catch (e) { console.warn('Player record', e); }
+}
+hooks.played = () => saveRecord();
+let admin = false;
+async function checkAdmin(u) {
+  admin = false;
+  if (u) try { admin = (await D.get(D.ref(db, 'admins/' + u.uid))).val() === true; } catch { /* not an admin */ }
+  $('#navAdmin').hidden = !admin; $('#nav').classList.toggle('admin-on', admin);
+  if (location.hash === '#admin') MM.go('admin');
+}
+MM.isAdmin = () => admin;
 hooks.blocked = gate;
 hooks.loadGame = async code => {
   await started;
@@ -535,13 +555,15 @@ async function connect() {
     const [app, a, d] = await Promise.all(['app', 'auth', 'database'].map(n => import(`${SDK}firebase-${n}.js`)));
     const fb = app.initializeApp(config); A = a; D = d; auth = A.getAuth(fb); db = D.getDatabase(fb);
   } catch (e) { console.error('Firebase did not load', e); cloud = 'failed'; wakeUp(); draw(); return; }
-  cloud = 'ready'; A.useDeviceLanguage(auth); wakeUp();
+  cloud = 'ready'; A.useDeviceLanguage(auth); MM.fb = { D, db }; wakeUp();
   D.onValue(D.ref(db, '.info/serverTimeOffset'), s => clockGap = s.val() || 0);
   D.onValue(D.ref(db, '.info/connected'), s => { connected = !!s.val(); if (connected) presence(); draw(); });
   A.onAuthStateChanged(auth, async u => {
     if (!u && room) closed();
     if (u) try { await freshToken(u); } catch { /* offline: try again when the window gets focus */ }
     user = u; draw();
+    if (u) saveRecord();
+    checkAdmin(u);
     let code = null; try { code = sessionStorage.getItem(SAVED_ROOM); } catch { /* storage blocked */ }
     if (u && code && !room) { // page was reloaded while in a room
       try { await D.update(D.ref(db, `rooms/${code}/state/members/${u.uid}`), meAsMember()); enterRoom(code); } catch { try { sessionStorage.removeItem(SAVED_ROOM); } catch { /* storage blocked */ } }
